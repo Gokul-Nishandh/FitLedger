@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const browser = await chromium.launch({
+  executablePath: process.env.FITLEDGER_BROWSER,
+  channel: process.env.FITLEDGER_BROWSER ? undefined : 'msedge',
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const faults = [];
+  page.on('pageerror', (error) => faults.push(error.message));
+  await page.goto(process.env.FITLEDGER_TEST_URL || 'http://localhost:8081', { timeout: 90000 });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const field = (name) => page.getByLabel(name, { exact: true });
+  await button('Start workout').waitFor({ timeout: 90000 });
+  await mkdir('.expo/fitledger-checks', { recursive: true });
+  await page.screenshot({ path: '.expo/fitledger-checks/home-dark.png' });
+  await button('Switch to light mode').click();
+  await button('Switch to dark mode').waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: '.expo/fitledger-checks/home-light.png' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 375, height: 812 });
+
+  await button('Set up profile').click();
+  await field('Full name').fill('Test Athlete');
+  await field('Age (18+)').fill('28');
+  await field('Height (cm)').fill('178');
+  await field('Starting weight (kg)').fill('75');
+  await field('Target weight (kg)').fill('73');
+  await button('Continue').click();
+  await button('Continue').click();
+  await field('Calories (kcal)').fill('2300');
+  await button('Save profile').click();
+  await page.getByText('Hi, Test').waitFor();
+
+  await page.getByRole('tab', { name: 'Workout' }).click();
+  await button('Exercise library').click();
+  await button('Starter picks').click();
+  await page.getByText('6 exercises', { exact: true }).waitFor();
+  await button('Show all exercises').click();
+  await field('Search exercises').fill('clavicular fibers');
+  await page.getByText('Incline Dumbbell Press', { exact: true }).waitFor();
+  await field('Search exercises').fill('Incline Dumbbell Press');
+  await button('Details').click();
+  await page.getByText('Pectoralis major (clavicular fibers)', { exact: true }).waitFor();
+  await page.locator('video').waitFor();
+  assert.equal(await page.locator('video').evaluate((video) => video.paused), true);
+  await button('Play demonstration').click();
+  await button('Pause demonstration').waitFor();
+  await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+  await button('1× speed').click();
+  assert.equal(await page.locator('video').evaluate((video) => video.playbackRate), 0.5);
+  await button('Pause demonstration').click();
+  await page.screenshot({ path: '.expo/fitledger-checks/exercise-details.png' });
+  await button('View Bench Press').click();
+  await page.getByText('Pectoralis major (sternocostal fibers)', { exact: true }).waitFor();
+  await button('Close').click();
+  await button('Go back').click();
+  await button('New template').click();
+  await field('Template name').fill('Strength day');
+  await button('Add exercise').click();
+  await field('Search exercises').fill('Incline Dumbbell Press');
+  await button('Add exercise').click();
+  await button('Save template').click();
+  await button('Start').click();
+  await field('Load (kg)').fill('20');
+  await field('Reps').fill('8');
+  await button('Complete set').click();
+  await page.reload();
+  await button('Resume workout').click();
+  await page.getByText('1 sets · 320 kg volume').waitFor();
+  await button('Finish workout').click();
+  await button('Workout history').click();
+  await button('View details').click();
+  await page.getByText('Working · 20 kg × 8').waitFor();
+  await button('Close').click();
+
+  await page.getByRole('tab', { name: 'Home' }).click();
+  await button('Log cardio').click();
+  await button('Incline treadmill walking').click();
+  await field('Duration (min)').fill('40');
+  await field('Speed (km/h)').fill('5');
+  await field('Incline (%)').fill('12');
+  await button('Save as template').click();
+  await button('Log cardio').click();
+  await page.getByText(/Incline treadmill walking · 40 min · ~/).waitFor();
+  await page.getByRole('tab', { name: 'Home' }).click();
+  await button('Log weight').click();
+  await field('Weight (kg)').fill('74.5');
+  await field('Waist (cm)').fill('80');
+  await button('Save measurements').click();
+  await page.getByText(/74.5 kg · waist 80 cm/).waitFor();
+  await page.getByRole('tab', { name: 'Home' }).click();
+  await button('+250 mL').click();
+  await page.getByText('250 / 2,000 mL').waitFor();
+  await button('Log steps').click();
+  await field('Total daily steps').fill('8200');
+  await button('Save steps').click();
+  await page.reload();
+  await page.getByText('8,200 / 8,000').waitFor();
+  await button('Switch to dark mode').waitFor();
+  await page.getByRole('tab', { name: 'Scan' }).click();
+  await page.getByText('Coming in Phase 2').waitFor();
+  assert.deepEqual(faults, []);
+  console.log('Browser smoke passed at 375, 390 and 1280 px.');
+} finally {
+  await browser.close();
+}

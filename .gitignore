@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+.env*
+!.env.example
+*.apk
+*.aab
+.vercel/
+.expo-shared/
+supabase/.temp/
+supabase/.branches/
