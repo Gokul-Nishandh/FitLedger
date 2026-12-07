@@ -13,7 +13,7 @@
     "nutrition:evaluate": "tsx scripts/nutrition-evaluation.ts",
     "test": "tsx --test tests/*.test.ts",
     "build:web": "expo export --platform web && node scripts/create-offline-web.mjs",
-    "postinstall": "node scripts/metro-image-compat.mjs"
+    "postinstall": "node scripts/expo-build-compat.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/barlow-condensed": "^0.4.1",
@@ -45,6 +45,7 @@
     "expo-sharing": "~14.0.8",
     "expo-sqlite": "~16.0.0",
     "expo-status-bar": "~3.0.0",
+    "expo-system-ui": "~6.0.9",
     "expo-video": "~3.0.16",
     "expo-web-browser": "~15.0.0",
     "react": "19.1.0",
