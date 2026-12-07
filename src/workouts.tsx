@@ -6,7 +6,9 @@ import { guideFor, starterPicks } from './exercise-guides';
 import { dayKey, daysAgo, decimal, elapsed, fromKg, records, setKinds, splits, toKg, validDay, weekdays, weightUnit, workoutStats, type Exercise, type Ledger, type SetEntry, type Template, type Workout } from './model';
 import { message, useLedger } from './store';
 import { requestRestAlerts, setRestAlert } from './rest-alert';
-import { Button, Choices, Columns, Copy, Field, Heading, IconButton, Label, Notice, Panel, Row, Sheet, Spread, Title, Trend, Value } from './ui';
+import { Poster } from './poster';
+import { clockText } from './tracking-math';
+import { Button, Choices, Columns, Copy, Field, Heading, IconButton, Label, Meter, Notice, Panel, Row, Sheet, Spread, Title, Trend, Value, useColors } from './ui';
 
 export const id = () => globalThis.crypto?.randomUUID?.() ?? (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
 export const libraryOf = (data: Ledger) => [...exercises, ...data.custom];
@@ -29,7 +31,7 @@ function previous(data: Ledger, exerciseId: string) {
 }
 function createRow(data: Ledger, exerciseId: string) {
   const prior = previous(data, exerciseId)?.sets.filter((set) => set.done);
-  return { id: id(), exerciseId, notes: '', group: '', sets: prior?.map((set) => ({ ...set, id: id(), done: false })) ?? [blankSet()] };
+  return { id: id(), exerciseId, notes: '', group: '', sets: prior?.map((set) => ({ ...set, id: id(), done: false, measuredSeconds: undefined })) ?? [blankSet()] };
 }
 function move<T>(items: T[], index: number, direction: number) {
   if (index + direction < 0 || index + direction >= items.length) return items;
@@ -103,10 +105,11 @@ export function Workouts({ navigate }: { navigate: (page: 'Active' | 'Library' |
   const library = libraryOf(data);
   return <>
     <Title>Workouts</Title><Copy>Plan your training, log sets and revisit your sessions.</Copy>
-    <Columns><Panel fill><Label>Training session</Label><Heading>{data.active?.name ?? 'Ready to train?'}</Heading>
-      <Button label={data.active ? 'Resume workout' : 'Start empty workout'} icon="play" onPress={() => { startWorkout(); navigate('Active'); }} />
-    </Panel><Panel fill><Label>Training resources</Label><Row><Button label="Exercise library" kind="secondary" icon="barbell-outline" onPress={() => navigate('Library')} />
-      <Button label="Workout history" kind="secondary" icon="calendar-outline" onPress={() => navigate('History')} /></Row></Panel></Columns>
+    <Poster image="strength" compact title={data.active?.name ?? 'Your training floor.'}
+      detail={data.active ? 'Your session is still open.' : 'Build from a template or start a free session.'}
+      action={data.active ? 'Resume workout' : 'Start empty workout'} icon="play" onPress={() => { startWorkout(); navigate('Active'); }} />
+    <Panel><Heading>Training resources</Heading><Row><Button label="Exercise library" kind="secondary" icon="barbell-outline" onPress={() => navigate('Library')} />
+      <Button label="Workout history" kind="secondary" icon="calendar-outline" onPress={() => navigate('History')} /></Row></Panel>
     <Spread><Heading>Workout templates</Heading><Button label="New template" icon="add" onPress={() => setDraft({ id: id(), name: '', days: [], split: data.profile?.split ?? 'Custom', exercises: [] })} /></Spread>
     {!data.templates.length && <Panel><Copy>No templates yet. Create one to plan your weekly training.</Copy></Panel>}
     {data.templates.map((template) => <Panel key={template.id}><Heading>{template.name}</Heading>
@@ -150,16 +153,20 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
   const [rest, setRest] = useState(String(workout?.restSeconds ?? 90));
   const [error, setError] = useState('');
   const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({});
+  const colors = useColors();
   useEffect(() => {
     if (history) return;
-    const timer = setInterval(() => setClock(Date.now()), 1000);
+    const timer = setInterval(() => setClock(Date.now()), 500);
     return () => clearInterval(timer);
   }, [history]);
   if (!workout) return <Panel><Heading>No active workout</Heading><Button label="Back to workouts" onPress={onClose} /></Panel>;
   const library = libraryOf(data);
   const until = workout.restUntil ?? 0;
+  const restLeft = Math.max(0, Math.ceil((until - clock) / 1000));
+  const elapsedSeconds = elapsed(workout, clock);
   const profile = data.profile;
   const totals = workoutStats(workout, library);
+  const plannedSets = workout.exercises.reduce((sum, row) => sum + row.sets.length, 0);
   const update = (next: Workout) => history ? setEdited(next) : change((old) => ({ ...old, active: next }));
   const setRow = (rowId: string, values: Partial<Workout['exercises'][number]>, session: Partial<Workout> = {}) => update({
     ...workout, ...session, exercises: workout.exercises.map((row) => row.id === rowId ? { ...row, ...values } : row),
@@ -175,6 +182,7 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
   };
   const finalize = () => {
     if (!workout.name.trim() || !totals.sets) { setError('Name the workout and complete at least one set.'); return; }
+    if (workout.runningSet) { setError('Complete or cancel the set timer before finishing.'); return; }
     const saved = { ...workout, finishedAt: workout.finishedAt ?? Date.now(), pausedMs: workout.pausedMs + (workout.pausedAt ? Date.now() - workout.pausedAt : 0), pausedAt: undefined, restUntil: undefined };
     if (!history && workout.restAlerts) void setRestAlert(null).catch(() => {});
     change((old) => ({ ...old, active: history ? old.active : null, workouts: [...old.workouts.filter((item) => item.id !== saved.id), saved] }));
@@ -183,12 +191,22 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
   return <>
     <Title>{history ? 'Edit workout' : 'Active workout'}</Title>
     <Panel><Row><Field label="Workout name" value={workout.name} maxLength={80} onChangeText={(name) => update({ ...workout, name })} /></Row>
-      <Spread><Value>{Math.floor(elapsed(workout, clock) / 60)}m {elapsed(workout, clock) % 60}s</Value><Copy>{totals.sets} sets · {decimal(fromKg(totals.volume, profile))} {weightUnit(profile)} volume</Copy></Spread>
-      {!history && <Row><Button kind="secondary" label={workout.pausedAt ? 'Resume timer' : 'Pause timer'} onPress={() => {
+      <Spread><View><Label>Session time</Label><Value>{clockText(elapsedSeconds)}</Value></View>
+        <View><Label>Sets complete</Label><Value>{totals.sets}/{plannedSets}</Value></View><View><Label>Total reps</Label><Value>{totals.reps}</Value></View>
+      </Spread>
+      <Copy>{decimal(fromKg(totals.volume, profile))} {weightUnit(profile)} volume</Copy>
+      {!history && <><Spread><View><Label>{restLeft ? 'Rest remaining' : 'Rest timer'}</Label>
+        <Value>{restLeft ? clockText(restLeft) : until ? 'Ready' : '—'}</Value></View>
+        <Button kind="secondary" label={workout.pausedAt ? 'Resume session' : 'Pause session'} onPress={() => {
         const now = Date.now(); setClock(now);
         update(workout.pausedAt ? { ...workout, pausedMs: workout.pausedMs + now - workout.pausedAt, pausedAt: undefined } : { ...workout, pausedAt: now });
-      }} /><Field label="Rest seconds" value={rest} onChangeText={setRest} keyboardType="number-pad" maxLength={3} />
-        <Button kind="secondary" label={until > clock ? 'Reset rest · ' + Math.ceil((until - clock) / 1000) + 's' : 'Start rest'} onPress={() => { setError(''); update({ ...workout, ...restPatch() }); }} />
+      }} /></Spread>
+      {!!restLeft && <Meter value={restLeft / (workout.restSeconds ?? 90)} />}
+      <Row><Field label="Rest seconds" value={rest} onChangeText={setRest} keyboardType="number-pad" maxLength={3} />
+        <Button kind="secondary" label={restLeft ? 'Restart rest' : 'Start rest'} disabled={!!workout.runningSet} onPress={() => { setError(''); update({ ...workout, ...restPatch() }); }} />
+        {!!restLeft && <Button kind="secondary" label="Skip rest" onPress={() => {
+          update({ ...workout, restUntil: undefined }); if (workout.restAlerts) void setRestAlert(null).catch(() => {});
+        }} />}
         {Platform.OS !== 'web' && <Button kind="secondary" label={workout.restAlerts ? 'Turn off rest alerts' : 'Enable rest alerts'} onPress={() => {
           if (workout.restAlerts) {
             update({ ...workout, restAlerts: false }); void setRestAlert(null).catch((error) => setError(message(error)));
@@ -200,7 +218,7 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
             if (current?.id === workout.id) update({ ...current, restAlerts: true });
           }).catch((error) => setError(message(error)));
         }} />}
-      </Row>}
+      </Row></>}
     </Panel>
     {workout.exercises.map((row, index) => {
       const exercise = library.find((item) => item.id === row.exerciseId);
@@ -208,15 +226,19 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
       return <Panel key={row.id}><Heading>{exercise?.name ?? 'Exercise'}</Heading>
         <Row><IconButton label="Move exercise up" icon="arrow-up" onPress={() => update({ ...workout, exercises: move(workout.exercises, index, -1) })} />
           <IconButton label="Move exercise down" icon="arrow-down" onPress={() => update({ ...workout, exercises: move(workout.exercises, index, 1) })} />
-          <IconButton label="Remove exercise" icon="close" onPress={() => update({ ...workout, exercises: workout.exercises.filter((item) => item.id !== row.id) })} />
+          <IconButton label="Remove exercise" icon="close" onPress={() => update({ ...workout, runningSet: row.sets.some((set) => set.id === workout.runningSet?.id) ? undefined : workout.runningSet, exercises: workout.exercises.filter((item) => item.id !== row.id) })} />
         </Row>
         <Row><Field label="Superset group" placeholder="e.g. A" value={row.group} onChangeText={(group) => setRow(row.id, { group })} maxLength={12} /><Field label="Exercise notes" value={row.notes} onChangeText={(notes) => setRow(row.id, { notes })} /></Row>
         {row.sets.map((set, setIndex) => {
           const last = prior?.[setIndex];
           const amend = (patch: Partial<SetEntry>, session?: Partial<Workout>) => setRow(row.id, { sets: row.sets.map((item) => item.id === set.id ? { ...item, ...patch } : item) }, session);
           const timed = exercise?.measure === 'Time';
-          return <Panel key={set.id}>
-            <Spread><Label>Set {setIndex + 1}</Label><IconButton label={'Delete set ' + (setIndex + 1)} icon="trash-outline" onPress={() => setRow(row.id, { sets: row.sets.filter((item) => item.id !== set.id) })} /></Spread>
+          const runningSet = workout.runningSet?.id === set.id ? workout.runningSet : undefined;
+          const setSeconds = runningSet ? Math.max(0, elapsedSeconds - runningSet.workoutSecond) : set.measuredSeconds;
+          return <View key={set.id} style={{ borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 8, gap: 9 }}>
+            <Spread><Label>Set {setIndex + 1}{setSeconds === undefined ? '' : ' · ' + clockText(setSeconds)}</Label><IconButton label={'Delete set ' + (setIndex + 1)} icon="trash-outline" onPress={() => setRow(row.id, { sets: row.sets.filter((item) => item.id !== set.id) }, runningSet ? { runningSet: undefined } : undefined)} /></Spread>
+            {set.done && !timed && !!set.measuredSeconds && Number(set.reps) > 0 &&
+              <Copy>{decimal(set.measuredSeconds / Number(set.reps))} s per rep on average</Copy>}
             {!!last && !history && <Copy>Previous: {timed ? last.seconds + 's' : decimal(fromKg(Number(last.weight), profile)) + ' ' + weightUnit(profile) + ' × ' + last.reps}</Copy>}
             <Choices items={setKinds} value={set.kind} onChange={(kind) => amend({ kind })} />
             <Row>
@@ -226,22 +248,40 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
                   setWeightDrafts((old) => ({ ...old, [set.id]: value }));
                   amend({ weight: value === '' ? '' : String(toKg(Number(value), profile)) });
                 }} />}
-              <Field label={timed ? 'Seconds' : 'Reps'} keyboardType="number-pad" value={timed ? set.seconds : set.reps} maxLength={5} editable={!set.done}
-                onChangeText={(value) => amend(timed ? { seconds: value } : { reps: value })} />
+              <Field label={timed ? 'Seconds' : 'Reps'} keyboardType="number-pad" value={timed ? runningSet ? String(setSeconds ?? 0) : set.seconds : set.reps} maxLength={5} editable={!set.done && !(timed && runningSet)}
+                onChangeText={(value) => amend(timed ? { seconds: value } : { reps: value }, !timed && runningSet ? { runningSet: { ...runningSet, counted: true } } : undefined)} />
               <Field label={set.effortScale} keyboardType="decimal-pad" maxLength={4} value={set.effort} editable={!set.done} onChangeText={(effort) => amend({ effort })} />
             </Row>
             <Choices items={['RPE', 'RIR'] as const} value={set.effortScale} onChange={(effortScale) => amend({ effortScale })} />
+            {!history && !set.done && <Row>
+              {runningSet ? <>
+                {!timed && <Button label="+1 rep" icon="add" kind="secondary" disabled={!!workout.pausedAt} onPress={() => {
+                  const count = runningSet.counted && Number.isInteger(Number(set.reps)) ? Math.max(0, Number(set.reps)) : 0;
+                  amend({ reps: String(Math.min(count + 1, 1000)) }, { runningSet: { ...runningSet, counted: true } });
+                }} />}
+                <Button label="Cancel set timer" kind="secondary" onPress={() => update({ ...workout, runningSet: undefined })} />
+              </> : <Button label="Start set timer" icon="stopwatch-outline" kind="secondary" disabled={!!workout.runningSet || !!workout.pausedAt} onPress={() => {
+                const now = Date.now(); setClock(now);
+                update({ ...workout, restUntil: undefined, runningSet: { id: set.id, workoutSecond: elapsed(workout, now) } });
+                if (workout.restAlerts) void setRestAlert(null).catch(() => {});
+              }} />}
+            </Row>}
             <Button label={set.done ? 'Completed · undo' : 'Complete set'} icon={set.done ? 'checkmark-circle' : 'checkmark'} kind={set.done ? 'secondary' : 'primary'}
+              disabled={!set.done && !!workout.runningSet && !runningSet}
               onPress={() => {
-                const count = Number(timed ? set.seconds : set.reps);
+                const measured = runningSet ? Math.max(1, elapsed(workout) - runningSet.workoutSecond) : undefined;
+                const count = Number(timed ? measured ?? set.seconds : set.reps);
                 if (!set.done && (!Number.isInteger(count) || count < 1 || count > (timed ? 86400 : 1000) || !Number.isFinite(Number(set.weight)) || Number(set.weight) > 1500 || !Number.isFinite(Number(set.effort)) || Number(set.effort) < 0 || Number(set.effort) > 10)) {
                   setError('Enter a valid set count, load and effort from 0 to 10.'); return;
                 }
-                setError(''); amend({ done: !set.done }, !set.done && !history ? restPatch() : undefined);
+                setError('');
+                const record = timed && measured !== undefined ? { seconds: String(measured) } : {};
+                amend({ ...record, done: !set.done, measuredSeconds: measured ?? set.measuredSeconds },
+                  !set.done && !history ? { ...restPatch(), runningSet: undefined } : undefined);
               }} />
-          </Panel>;
+          </View>;
         })}
-        <Button label="Add set" icon="add" kind="secondary" onPress={() => setRow(row.id, { sets: [...row.sets, { ...(row.sets.at(-1) ?? blankSet()), id: id(), done: false }] })} />
+        <Button label="Add set" icon="add" kind="secondary" onPress={() => setRow(row.id, { sets: [...row.sets, { ...(row.sets.at(-1) ?? blankSet()), id: id(), done: false, measuredSeconds: undefined }] })} />
       </Panel>;
     })}
     <Button label="Add exercise" icon="add" kind="secondary" onPress={() => setPicking(true)} />

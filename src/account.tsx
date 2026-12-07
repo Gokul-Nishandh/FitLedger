@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import * as WebBrowser from 'expo-web-browser';
@@ -7,20 +7,24 @@ import { z } from 'zod';
 import { backend, callbackUrl } from './backend';
 import { defaults, estimateEnergy, goals, profileSchema, splits, type Profile } from './model';
 import { message, useLedger } from './store';
+import { Poster } from './poster';
 import { Button, Choices, Copy, Field, Heading, IconButton, Notice, Panel, Row, Screen, Spread, Title, useColors } from './ui';
 
-const modes = ['Sign in', 'Register', 'Forgot password', 'Resend verification'] as const;
+type AuthMode = 'Sign in' | 'Register' | 'Forgot password' | 'Resend verification';
 export function Auth({ reset = false }: { reset?: boolean }) {
-  const [mode, setMode] = useState<typeof modes[number]>('Sign in');
+  const [mode, setMode] = useState<AuthMode>('Sign in');
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const colors = useColors();
+  const wide = useWindowDimensions().width >= 780;
   const setTheme = useLedger((state) => state.setTheme);
   const { control, handleSubmit } = useForm({ defaultValues: { email: '', password: '' } });
   const hasPassword = reset || mode === 'Sign in' || mode === 'Register';
+  const primaryMode = mode === 'Sign in' || mode === 'Register';
+  const selectMode = (value: AuthMode) => { setMode(value); setStatus(''); setError(''); };
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setStatus('');
@@ -41,17 +45,17 @@ export function Auth({ reset = false }: { reset?: boolean }) {
     if (reset) router.replace('/');
     else if (mode !== 'Sign in') setStatus('Check your inbox for the next step.');
   }));
-  return <Screen><View style={{ width: '100%', maxWidth: 490, alignSelf: 'center', gap: 16 }}>
-    <Spread><Title>{reset ? 'Set a new password' : 'FitLedger'}</Title>
+  return <Screen motion><View style={{ flexDirection: wide && !reset ? 'row' : 'column', width: '100%', alignItems: 'stretch', gap: 22 }}>
+    {!reset && wide && <View style={{ flex: 1, justifyContent: 'center' }}>
+      <Poster image="strength" title="Make the work count." detail="Your workouts, outdoor sessions and progress." compact={!wide} />
+    </View>}
+    <View style={{ width: wide && !reset ? '46%' : '100%', maxWidth: 510, alignSelf: 'center', gap: 16 }}>
+    <Spread><Title>{reset ? 'Set a new password' : primaryMode ? 'FitLedger' : mode === 'Forgot password' ? 'Reset your password' : 'Verify your email'}</Title>
       <IconButton label={colors.isDark ? 'Switch to light mode' : 'Switch to dark mode'} icon={colors.isDark ? 'sunny-outline' : 'moon-outline'} onPress={() => setTheme(colors.isDark ? 'Light' : 'Dark')} />
     </Spread>
-    <Panel>
-      {!reset && <Choices items={modes} value={mode} onChange={(value) => { setMode(value); setStatus(''); setError(''); }} />}
-      {!reset && <Row><Controller control={control} name="email" render={({ field }) => <Field label="Email" value={field.value} onChangeText={field.onChange} autoCapitalize="none" keyboardType="email-address" autoComplete="email" spellCheck={false} />} /></Row>}
-      {hasPassword && <Row><Controller control={control} name="password" render={({ field }) => <Field label="Password" value={field.value} onChangeText={field.onChange} secureTextEntry={!visible} autoComplete={reset || mode === 'Register' ? 'new-password' : 'current-password'} autoCapitalize="none" maxLength={128} />} /><Button label={visible ? 'Hide' : 'Show'} kind="secondary" onPress={() => setVisible(!visible)} /></Row>}
-      <Notice text={error} />{!!status && <Copy>{status}</Copy>}
-      <Button label={busy ? 'Working…' : reset ? 'Update password' : mode} onPress={submit} disabled={busy} />
-      {!reset && <Button label="Continue with Google" icon="logo-google" kind="secondary" disabled={busy} onPress={() => void run(async () => {
+    {!reset && primaryMode && <Copy>Your training, all in one place.</Copy>}
+    {!reset && primaryMode && <Choices items={['Sign in', 'Register']} value={mode} onChange={selectMode} />}
+    {!reset && primaryMode && <Button label="Continue with Google" icon="logo-google" kind="secondary" disabled={busy} onPress={() => void run(async () => {
         if (!backend) return;
         const redirectTo = callbackUrl();
         const { data, error: oauthError } = await backend.auth.signInWithOAuth({
@@ -65,9 +69,18 @@ export function Auth({ reset = false }: { reset?: boolean }) {
             router.replace({ pathname: '/auth/callback', params: Object.fromEntries(url.searchParams) });
           } else setStatus('Google sign-in was cancelled.');
         }
-      })} />}
+    })} />}
+    <Panel>
+      {!reset && <Row><Controller control={control} name="email" render={({ field }) => <Field label="Email" value={field.value} onChangeText={field.onChange} autoCapitalize="none" keyboardType="email-address" autoComplete="email" spellCheck={false} />} /></Row>}
+      {hasPassword && <Row><Controller control={control} name="password" render={({ field }) => <Field label="Password" value={field.value} onChangeText={field.onChange} secureTextEntry={!visible} autoComplete={reset || mode === 'Register' ? 'new-password' : 'current-password'} autoCapitalize="none" maxLength={128} />} /><Button label={visible ? 'Hide password' : 'Show password'} kind="secondary" onPress={() => setVisible(!visible)} /></Row>}
+      <Notice text={error} />{!!status && <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontSize: 14 }}>{status}</Text>}
+      <Button label={busy ? 'Working…' : reset ? 'Update password' : mode === 'Forgot password' ? 'Send reset link' : mode === 'Resend verification' ? 'Resend email' : mode} onPress={submit} disabled={busy} />
     </Panel>
-  </View></Screen>;
+    {!reset && <Row>{(primaryMode ? ['Forgot password', 'Resend verification'] as const : ['Sign in'] as const).map((item) =>
+      <Pressable key={item} accessibilityRole="button" onPress={() => selectMode(item)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+        <Text style={{ color: colors.accent, fontWeight: '700' }}>{item === 'Sign in' && !primaryMode ? 'Back to sign in' : item}</Text>
+      </Pressable>)}</Row>}
+  </View></View></Screen>;
 }
 
 export function ProfileForm({ initial, onSave, onBack }: { initial?: Profile | null; onSave: (profile: Profile) => void; onBack?: () => void }) {

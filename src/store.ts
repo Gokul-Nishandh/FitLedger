@@ -17,7 +17,7 @@ let syncing = false;
 let loadToken = 0;
 
 export const useLedger = create<State>((set, get) => ({
-  data: emptyLedger, scope: null, ready: false, revision: 0, dirty: false, error: '', theme: 'Dark', conflict: false,
+  data: emptyLedger, scope: null, ready: false, revision: 0, dirty: false, error: '', theme: 'Light', conflict: false,
   async load(scope) {
     const token = ++loadToken;
     set({ scope, data: emptyLedger, revision: 0, dirty: false, ready: false, error: '', conflict: false });

@@ -6,8 +6,8 @@ import { exercises } from '../src/exercises';
 import { guideFor } from '../src/exercise-guides';
 import { frameSvg } from '../src/exercise-motion';
 
-const fps = 16;
-const frames = 48;
+const fps = 24;
+const frames = 72;
 const directory = 'assets/exercise-clips';
 
 function render(exercise: typeof exercises[number]) {

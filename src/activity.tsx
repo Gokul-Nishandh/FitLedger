@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useQuery } from '@tanstack/react-query';
 import { backend } from './backend';
+import { PhoneSteps } from './outdoor';
 import { local } from './local';
 import { activities, cardioCalories, dayKey, daysAgo, decimal, fromKg, measurementSchema, rollingWeights, toKg, validDay, weightUnit, type Cardio, type Measurement, type Photo } from './model';
 import { message, useLedger } from './store';
@@ -55,7 +56,7 @@ export function CardioScreen() {
       }} /></Spread>)}
     </Panel>
     <Panel><Heading>Cardio history</Heading>{!data.cardio.length && <Copy>No cardio logged yet.</Copy>}
-      {data.cardio.slice().sort((a, b) => b.day.localeCompare(a.day)).map((item) => <Copy key={item.id}>{item.day} · {item.activity} · {item.minutes} min{item.distance ? ' · ' + item.distance + ' km' : ''}{item.pace ? ' · ' + decimal(item.pace) + ' min/km' : ''}{item.kcal ? ' · ~' + item.kcal + ' kcal' : ''}</Copy>)}
+      {data.cardio.slice().sort((a, b) => b.day.localeCompare(a.day)).map((item) => <Copy key={item.id}>{item.day} · {item.activity}{item.source === 'gps' ? ' (GPS)' : ''} · {decimal(item.minutes)} min{item.distance ? ' · ' + item.distance.toFixed(2) + ' km' : ''}{item.pace ? ' · ' + decimal(item.pace) + ' min/km' : ''}{item.steps !== undefined ? ' · ' + item.steps.toLocaleString() + ' steps' : ''}{item.kcal ? ' · ~' + item.kcal + ' kcal' : ''}</Copy>)}
     </Panel>
   </>;
 }
@@ -78,6 +79,7 @@ export function Daily({ waterOnly = false }: { waterOnly?: boolean }) {
   };
   return <>
     <Title>{waterOnly ? 'Water intake' : 'Daily activity'}</Title>
+    {!waterOnly && <PhoneSteps onUse={(count) => { setDay(today); setSteps(String(Math.max(count, data.steps[today] ?? 0))); }} />}
     <Columns>
       {!waterOnly && <Panel fill><Heading>Steps</Heading><Value>{(data.steps[today] ?? 0).toLocaleString()}</Value><Copy>Daily goal {goal.toLocaleString()}</Copy><Meter value={(data.steps[today] ?? 0) / goal} />
         <Row><Field label="Date (YYYY-MM-DD)" value={day} onChangeText={(text) => { setDay(text); setSteps(''); }} maxLength={10} />

@@ -1,1 +1,20 @@
-{"expo":{"name":"FitLedger","slug":"fitledger","version":"1.0.0","scheme":"repfuel","userInterfaceStyle":"automatic","orientation":"portrait","android":{"package":"com.fitledger.app"},"ios":{"bundleIdentifier":"com.fitledger.app"},"web":{"output":"single","bundler":"metro"},"plugins":["expo-router","expo-secure-store",["expo-image-picker",{"photosPermission":"Allow FitLedger to select private progress photos.","cameraPermission":false,"microphonePermission":false}]]}}
+{
+  "expo": {
+    "name": "FitLedger",
+    "slug": "fitledger",
+    "version": "1.0.0",
+    "scheme": "repfuel",
+    "userInterfaceStyle": "automatic",
+    "orientation": "portrait",
+    "android": { "package": "com.fitledger.app" },
+    "ios": { "bundleIdentifier": "com.fitledger.app" },
+    "web": { "output": "single", "bundler": "metro" },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      ["expo-location", { "locationWhenInUsePermission": "Allow FitLedger to measure distance and pace during an outdoor workout." }],
+      ["expo-sensors", { "motionPermission": "Allow FitLedger to count steps while you use the app." }],
+      ["expo-image-picker", { "photosPermission": "Allow FitLedger to select private progress photos.", "cameraPermission": false, "microphonePermission": false }]
+    ]
+  }
+}

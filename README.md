@@ -14,6 +14,15 @@ npm.cmd run web -- --port 8081
 
 Open [http://localhost:8081](http://localhost:8081). Without a Supabase key, the app opens a local preview immediately. Use **Set up profile** to try onboarding and the sun or moon button to change theme. The browser stores preview entries under the current origin. Preview entries and photos stay local and start fresh in a new browser profile.
 
+To review the app without signing in or connecting to Supabase, start a separate development preview:
+
+```powershell
+$env:EXPO_PUBLIC_LOCAL_REVIEW='1'
+npm.cmd run web -- --localhost --port 8082
+```
+
+Open [http://localhost:8082](http://localhost:8082). The review flag applies only to development builds.
+
 For Android, start an emulator from Android Studio or connect a phone with USB debugging enabled. The development build supports FitLedger’s `repfuel` native callback.
 
 ```powershell
@@ -54,6 +63,13 @@ The existing authentication settings allow email sign-up with verification. Goog
 ### Exercise library
 
 Open **Workout → Exercise library → Details** for an original illustrated video, primary and assisting muscles, a form cue, and alternatives. **Starter picks** highlights commonly used entries across the main movement patterns. All bundled exercises include a video. Users can add custom exercises with their own muscles and instructions. The short clips are simplified movement diagrams and use the same effects-free playback in both themes. To regenerate them after editing the catalog or motion data, run `npm.cmd run exercises:render`.
+
+### Workout timers and phone tracking
+
+- Start a set timer for an exercise, enter reps or use **+1 rep**, and complete the set. Timed exercises use the stopwatch duration. The workout records elapsed working time for timed sets and starts a separate rest countdown on completion.
+- Open **Track** to record outdoor running, cycling, or walking. GPS measures distance and average pace or cycling speed. FitLedger keeps the screen awake on native devices and pauses outdoor recording when it leaves the foreground. Resume to continue. Only the activity summary is saved to the ledger. GPS coordinates stay in memory.
+- On Android or iOS, open **Daily step counter** and enable phone steps. FitLedger counts steps while the app is open where the phone exposes a step sensor. Runs and walks can include in-session steps. Cycling uses distance and speed. Use **Use device total** to fill your daily step entry, then save it. The app avoids adding the device count on top of a manual entry. No service backfills steps while the app is closed.
+- Rebuild the native development app after adding location and motion permissions with `npx.cmd expo run:android` or `npx expo run:ios`. The browser can use location on localhost or HTTPS, while phone step sensing requires the installed native app.
 
 ## Checks and builds
 

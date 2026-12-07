@@ -7,13 +7,19 @@ const browser = await chromium.launch({
   channel: process.env.FITLEDGER_BROWSER ? undefined : 'msedge',
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
+    geolocation: { latitude: 12.9725, longitude: 77.5947, accuracy: 4 },
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const faults = [];
   page.on('pageerror', (error) => faults.push(error.message));
   await page.goto(process.env.FITLEDGER_TEST_URL || 'http://localhost:8081', { timeout: 90000 });
   const button = (name) => page.getByRole('button', { name, exact: true });
   const field = (name) => page.getByLabel(name, { exact: true });
   await button('Start workout').waitFor({ timeout: 90000 });
+  const darkToggle = button('Switch to dark mode');
+  if (await darkToggle.isVisible()) await darkToggle.click();
   await mkdir('.expo/fitledger-checks', { recursive: true });
   await page.screenshot({ path: '.expo/fitledger-checks/home-dark.png' });
   await button('Switch to light mode').click();
@@ -46,6 +52,7 @@ try {
   await button('Details').click();
   await page.getByText('Pectoralis major (clavicular fibers)', { exact: true }).waitFor();
   await page.locator('video').waitFor();
+  assert.equal(await page.locator('video').evaluate((video) => video.getBoundingClientRect().width <= video.parentElement.clientWidth + 1), true);
   assert.equal(await page.locator('video').evaluate((video) => video.paused), true);
   await button('Play demonstration').click();
   await button('Pause demonstration').waitFor();
@@ -66,11 +73,15 @@ try {
   await button('Save template').click();
   await button('Start').click();
   await field('Load (kg)').fill('20');
-  await field('Reps').fill('8');
+  await button('Start set timer').click();
+  for (let index = 0; index < 8; index++) await button('+1 rep').click();
+  assert.equal(await field('Reps').inputValue(), '8');
   await button('Complete set').click();
+  await page.getByText('Rest remaining', { exact: true }).waitFor();
   await page.reload();
   await button('Resume workout').click();
-  await page.getByText('1 sets · 320 kg volume').waitFor();
+  await page.getByText('320 kg volume').waitFor();
+  await button('Skip rest').click();
   await button('Finish workout').click();
   await button('Workout history').click();
   await button('View details').click();
@@ -101,7 +112,31 @@ try {
   await page.reload();
   await page.getByText('8,200 / 8,000').waitFor();
   await button('Switch to dark mode').waitFor();
-  await page.getByRole('tab', { name: 'Scan' }).click();
+  await page.getByRole('tab', { name: 'Track' }).click();
+  await page.context().setGeolocation({ latitude: 12.9725, longitude: 77.5947, accuracy: 4 });
+  await button('Start GPS tracking').click();
+  await page.getByText('GPS connected', { exact: true }).waitFor();
+  await page.waitForTimeout(3000);
+  await page.context().setGeolocation({ latitude: 12.97268, longitude: 77.5947, accuracy: 4 });
+  await page.getByText('0.02 km', { exact: true }).waitFor();
+  await button('Pause tracking').click();
+  await button('Save activity').click();
+  await page.getByText('Running saved.', { exact: true }).waitFor();
+  await button('Cycling').click();
+  await page.context().setGeolocation({ latitude: 12.97268, longitude: 77.5947, accuracy: 4 });
+  await button('Start GPS tracking').click();
+  await page.getByText('GPS connected', { exact: true }).waitFor();
+  await page.waitForTimeout(3000);
+  await page.context().setGeolocation({ latitude: 12.97298, longitude: 77.5947, accuracy: 4 });
+  await page.getByText('0.03 km', { exact: true }).waitFor();
+  await button('Pause tracking').click();
+  await button('Save activity').click();
+  await page.getByText('Cycling saved.', { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Track' }).click();
+  await page.getByText('Recent GPS sessions', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Nutrition' }).click();
+  await button('Open Scan').click();
   await page.getByText('Coming in Phase 2').waitFor();
   assert.deepEqual(faults, []);
   console.log('Browser smoke passed at 375, 390 and 1280 px.');
