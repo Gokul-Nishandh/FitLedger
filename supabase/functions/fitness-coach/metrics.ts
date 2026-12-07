@@ -31,7 +31,10 @@ export function metrics(name: string, args: unknown, ledger: unknown, end: strin
   const select = (value: unknown) => list(value).filter((row) => inWindow(row,calendarStart,end));
   const sessions = select(doc.workouts).filter((row) => !!row.finishedAt);
   const rows: ObjectRow[] = sessions.flatMap((session) => list(session.exercises).map((row) => ({...row,day:session.day})));
-  const info = (id: string) => Object.hasOwn(exerciseInfo,id) ? exerciseInfo[id] : {name:id,muscle:'Unclassified',multiplier:1};
+  const custom = new Map(list(doc.custom).map((row) => [clean(row.id),{
+    name:clean(row.name),muscle:clean(row.muscle) || 'Unclassified',multiplier:row.load === 'pair' || row.load === 'per side' ? 2 : 1,
+  }]));
+  const info = (id: string) => Object.hasOwn(exerciseInfo,id) ? exerciseInfo[id] : custom.get(id) ?? {name:id,muscle:'Unclassified',multiplier:1};
   const matching = rows.filter((row) => {
     const id = clean(row.exerciseId);
     return !exercise || (id+' '+info(id).name).toLowerCase().replace(/-/g,' ').includes(exercise.toLowerCase().replace(/-/g,' '));
@@ -59,7 +62,19 @@ export function metrics(name: string, args: unknown, ledger: unknown, end: strin
     return kg !== null && kg >= 30 && kg <= 500 ? [{day:clean(row.day),kg}] : [];
   }).sort((a,b) => a.day.localeCompare(b.day));
   const cardio = select(doc.cardio);
-  const steps = Object.entries(object(doc.steps)).filter(([day]) => day >= calendarStart && day <= end).map(([,value]) => number(value)).filter((value):value is number => value !== null && value >= 0 && value <= 200000);
+  const stepsByDay = new Map<string,number>();
+  const health = select(extension.health);
+  const addSteps = (day:string, value:unknown) => {
+    const count = number(value);
+    if (day >= calendarStart && day <= end && count !== null && count >= 0 && count <= 200000) {
+      stepsByDay.set(day,Math.max(stepsByDay.get(day) ?? 0,count));
+    }
+  };
+  for (const [day,value] of Object.entries(object(doc.steps))) addSteps(day,value);
+  for (const entry of health) if (entry.kind === 'Steps') addSteps(clean(entry.day),entry.value);
+  const steps = [...stepsByDay.values()];
+  const workingSetsByMuscle = new Map<string,number>();
+  for (const lift of lifts) workingSetsByMuscle.set(lift.muscle,(workingSetsByMuscle.get(lift.muscle) ?? 0)+1);
   const recovery = select(extension.recovery);
   const window = {start:calendarStart,end};
   switch (name as Tool) {
@@ -75,7 +90,7 @@ export function metrics(name: string, args: unknown, ledger: unknown, end: strin
       }
       return {window,exercise,rows:[...groups.values()].sort((a,b) => a.day.localeCompare(b.day)).slice(-50)};
     }
-    case 'getMuscleGroupVolume': return {window,workingSetsByMuscle:lifts.reduce<Record<string,number>>((groups,lift) => ({...groups,[lift.muscle]:(groups[lift.muscle] ?? 0)+1}),{})};
+    case 'getMuscleGroupVolume': return {window,workingSetsByMuscle:Object.fromEntries(workingSetsByMuscle)};
     case 'getNutritionSummary':
     case 'getDailyMacroBalance': return {window,daysWithEntries:diary.size,macros:nutrition};
     case 'getWeightTrend': return {window,readings:weight.length,first:weight[0] ?? null,last:weight.at(-1) ?? null,meanKg:mean(weight.map((row) => row.kg))};
@@ -83,6 +98,6 @@ export function metrics(name: string, args: unknown, ledger: unknown, end: strin
     case 'getDailyActivity': return {window,stepDays:steps.length,averageRecordedSteps:mean(steps),stepTarget:number(profile.steps)};
     case 'getUserGoals': return {goal:clean(profile.goal),targetWeightKg:number(profile.targetWeight),calories:number(profile.calories),protein:number(profile.protein),carbs:number(profile.carbs),fat:number(profile.fat)};
     case 'getWeeklyFitnessSummary': return {window,workouts:sessions.length,workingSets:lifts.length,cardioMinutes:round(add(floats(cardio,'minutes'))),stepDays:steps.length,averageRecordedSteps:mean(steps),weightReadings:weight.length,daysWithFood:diary.size,macros:nutrition,daysWithRecovery:recovery.length};
-    case 'getRecoverySummary': return {window,days:recovery.length,averageSleepHours:mean(floats(recovery,'sleep')),averageSorenessOfFive:mean(floats(recovery,'soreness')),averageEnergyOfFive:mean(floats(recovery,'energy')),averageRestingBpm:mean(floats(recovery,'restingHeart')),workingSets:lifts.length};
+    case 'getRecoverySummary': return {window,days:recovery.length,averageManualSleepHours:mean(floats(recovery,'sleep')),averageImportedSleepHours:mean(floats(health.filter((row) => row.kind === 'Sleep'),'value')),averageSorenessOfFive:mean(floats(recovery,'soreness')),averageEnergyOfFive:mean(floats(recovery,'energy')),averageRestingBpm:mean(floats(recovery,'restingHeart')),workingSets:lifts.length};
   }
 }

@@ -112,6 +112,15 @@ test('coach only accepts allowlisted tools, computes numerical values and preser
   const macros=result.macros;
   assert.equal(macros.kcal.remainingToday,1900);
   assert.equal(macros.protein.remainingToday,null);
+  data.steps[today] = 6500;
+  data.coaching.health = [
+    {id:'provider-step',source:'Health Connect',kind:'Steps',day:today,value:8000},
+    {id:'provider-sleep',source:'Health Connect',kind:'Sleep',day:today,value:7.5},
+  ];
+  const movement = metrics('getDailyActivity',args,data,today,{});
+  assert.ok(movement && 'averageRecordedSteps' in movement && movement.averageRecordedSteps === 8000);
+  const recovery = metrics('getRecoverySummary',args,data,today,{});
+  assert.ok(recovery && 'averageImportedSleepHours' in recovery && recovery.averageImportedSleepHours === 7.5);
   assert.deepEqual(metrics('executeSql',args,data,today,{}),{error:'Unsupported tool'});
   assert.deepEqual(metrics('getWorkoutHistory',{...args,days:2000},data,today,{}),{error:'Invalid tool arguments'});
 });

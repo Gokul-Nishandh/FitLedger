@@ -12,7 +12,7 @@
 
 ## Backend and security
 
-The Supabase migration is `20261207130312_fitledger_coaching.sql` on project `srlojuidrtnatecpjtpv`. The deployed coach and deletion functions require JWTs. V3 remains compatible with the v2 revision stream. Coaching uses `gpt-4.1-mini` by default, and existing photo and voice functions use their configured vision and transcription models. The provider key belongs in Supabase Secrets. A missing key leaves manual features available.
+The coach uses the maximum daily step count across manual and connected-health values. Imported sleep is summarized separately from manual recovery. The Supabase migration is `20261207130312_fitledger_coaching.sql` on project `srlojuidrtnatecpjtpv`. The deployed coach and deletion functions require JWTs. V3 remains compatible with the v2 revision stream. Coaching uses `gpt-4.1-mini` by default, and existing photo and voice functions use their configured vision and transcription models. The provider key belongs in Supabase Secrets. A missing key leaves manual features available.
 
 Supabase advisors reported leaked-password protection disabled, existing unused-index notices and intentionally service-only tables with RLS and no client policies. Dependency overrides address the six high-severity findings from the initial audit. The final advisory count is recorded in the verification section.
 
@@ -42,8 +42,9 @@ The frontend-design, Impeccable, UI/UX Pro Max and Web Design Guidelines skills 
 | Auth and deletion fixture tests | Email registration and reset, Google PKCE exchange, session restoration and account deletion flow passed with intercepted providers |
 | Pose camera | The on-device browser model loaded, processed a synthetic camera feed, and released camera tracks on stop. Human movement tests remain outstanding |
 | Model research | Python compilation, consented annotation preparation and comparison ran on synthetic fixtures. Training and model accuracy remain unmeasured |
-| Web and Android exports | Both passed. The web vision model code is a separate 138 KB bundle. The Android export is Hermes bytecode |
-| Native configuration | Expo introspection found seven Android health read permissions and the iOS HealthKit entitlement |
+| Platform exports | Web, Android and iOS JavaScript exports passed. Native exports use Hermes bytecode. The web vision code is a separate 138 KB bundle |
+| Native configuration | Expo Doctor passed all 18 checks. Expo introspection found seven Android health read permissions and the iOS HealthKit entitlement |
+| Mobile web startup sample | In one 375 px Chromium run, sign-in became visible in 1.17 seconds. The initial application script transferred 637 KiB and the vision chunk was not loaded into the page |
 | Production auth | Supabase Site URL and the exact four web and native sign-in and recovery redirects matched. Google returned its real account selection redirect. OAuth completion was verified only with a fixture |
 | Production backend | Four functions are active with JWT verification and reject anonymous requests. The OpenAI provider key is configured. A live signed-in AI run has not been verified |
 | Production dependency audit | Zero high or critical findings. 18 moderate advisories remain |
