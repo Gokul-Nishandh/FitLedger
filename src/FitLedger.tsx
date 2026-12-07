@@ -8,24 +8,28 @@ import { backend } from './backend';
 import { Auth, ProfileForm, Settings } from './account';
 import { CardioScreen, Daily, Progress } from './activity';
 import { Outdoor } from './outdoor';
+import { MealScanner } from './meal-scanner';
+import { NutritionScreen } from './nutrition-screen';
+import { DailyNutrition } from './nutrition-analytics';
 import { Poster, posterImages } from './poster';
 import { useDeviceTracking, useTracking } from './use-tracking';
 import { dayKey, daysAgo, decimal, fromKg, records, weightUnit, weekdays } from './model';
 import { message, useLedger } from './store';
-import { Busy, Button, Columns, Copy, Heading, Icon, IconButton, Label, Meter, Notice, Panel, Row, Screen, Spread, Title, tactile, useColors } from './ui';
+import { Busy, Button, Columns, Copy, Heading, Icon, IconButton, Meter, Notice, Panel, Row, Screen, Spread, Title, tactile, useColors } from './ui';
 import { History, Library, WorkoutEditor, Workouts, libraryOf, startWorkout } from './workouts';
 
 const tabs = [
-  ['Home', 'home-outline'], ['Workout', 'barbell-outline'], ['Track', 'navigate-outline'],
+  ['Home', 'home-outline'], ['Workout', 'barbell-outline'], ['Scan', 'scan-outline'],
   ['Nutrition', 'restaurant-outline'], ['Progress', 'stats-chart-outline'],
 ] as const;
 type Tab = typeof tabs[number][0];
-type Page = Tab | 'Scan' | 'Active' | 'Library' | 'History' | 'Cardio' | 'Daily' | 'Water' | 'Settings' | 'Profile' | 'Weight';
+type Page = Tab | 'Track' | 'Active' | 'Library' | 'History' | 'Cardio' | 'Daily' | 'Water' | 'Settings' | 'Profile' | 'Weight';
 const parent = (page: Page): Page => ['Active', 'Library', 'History'].includes(page) ? 'Workout' : page === 'Profile' ? 'Settings' : page === 'Weight' ? 'Progress' : page === 'Scan' ? 'Nutrition' : 'Home';
 export default function FitLedger() {
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const [session, setSession] = useState<Session | null | undefined>(backend ? undefined : null);
   const [page, setPage] = useState<Page>('Home');
+  const [diaryDay,setDiaryDay] = useState<string>();
   const [authError, setAuthError] = useState('');
   const [fontReady, fontError] = useFonts({ FitDisplay: BarlowCondensed_700Bold });
   const { data, change, load, sync, ready, error, setTheme, scope } = useLedger();
@@ -59,7 +63,7 @@ export default function FitLedger() {
   if ((!guest && !data.profile && page === 'Home' && !error) || page === 'Profile') return <ProfileForm initial={data.profile}
     onBack={guest || data.profile ? () => setPage('Settings') : undefined}
     onSave={(profile) => { change((old) => ({ ...old, profile })); setPage('Home'); }} />;
-  const selectedTab = page === 'Weight' ? 'Progress' : page === 'Scan' ? 'Nutrition' : page === 'Active' || page === 'Library' || page === 'History' ? 'Workout' : tabs.some(([tab]) => tab === page) ? page : 'Home';
+  const selectedTab = page === 'Weight' ? 'Progress' : page === 'Active' || page === 'Library' || page === 'History' ? 'Workout' : tabs.some(([tab]) => tab === page) ? page : 'Home';
   return <Screen key={page} refresh={sync} motion={page !== 'Home'}
     header={<Spread><Row>{!tabs.some(([tab]) => tab === page) && <IconButton label="Go back" icon="arrow-back" onPress={() => setPage(parent(page))} />}
       <View style={{ backgroundColor: c.primary, borderTopRightRadius: 14, borderBottomLeftRadius: 14, width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }}><Icon name="flash" color={c.ink} size={21} /></View>
@@ -68,9 +72,9 @@ export default function FitLedger() {
       <IconButton label="Settings" icon="settings-outline" onPress={() => setPage('Settings')} /></Row></Spread>}
     footer={<View accessibilityRole="tablist" style={{ flexDirection: 'row', width: '100%' }}>{tabs.map(([tab, icon]) => {
       const active = tab === selectedTab;
-      return <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => { tactile(); setPage(tab); }}
+      return <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => { tactile(); if (tab === 'Nutrition') setDiaryDay(undefined); setPage(tab); }}
         style={({ pressed }) => ({ minHeight: 54, flex: 1, minWidth: 0, paddingVertical: 4, gap: 3, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
-        <View style={{ backgroundColor: active ? c.primary : 'transparent', width: 47, height: 29, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} color={active ? c.ink : tab === 'Track' && recording ? c.warm : c.muted} /></View>
+        <View style={{ backgroundColor: active || tab === 'Scan' ? c.primary : 'transparent', width: 47, height: 29, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} color={active || tab === 'Scan' ? c.ink : tab === 'Home' && recording ? c.warm : c.muted} /></View>
         <Text style={{ color: active ? c.accent : c.muted, fontSize: 11, fontWeight: active ? '800' : '600' }}>{tab}</Text>
       </Pressable>;
     })}</View>}>
@@ -85,10 +89,8 @@ export default function FitLedger() {
     {page === 'Cardio' && <CardioScreen />}
     {(page === 'Daily' || page === 'Water') && <Daily waterOnly={page === 'Water'} />}
     {(page === 'Progress' || page === 'Weight') && <Progress logInitially={page === 'Weight'} />}
-    {(page === 'Scan' || page === 'Nutrition') && <><Title>{page}</Title><Panel><Icon name={page === 'Scan' ? 'scan-outline' : 'restaurant-outline'} color={c.accent} size={30} /><Heading>Coming in Phase 2</Heading>
-      <Copy>{page === 'Scan' ? 'Meal recognition and food scanning will appear here.' : 'Meal logging and daily nutrition totals will appear here.'}</Copy>
-      {page === 'Nutrition' && <Row><Button label="Open Scan" icon="scan-outline" kind="secondary" onPress={() => setPage('Scan')} /></Row>}
-    </Panel></>}
+    {page === 'Scan' && <MealScanner onDiary={(day) => { setDiaryDay(day);setPage('Nutrition'); }} />}
+    {page === 'Nutrition' && <NutritionScreen initialDay={diaryDay} onScan={() => setPage('Scan')} onProfile={() => setPage('Profile')} />}
     {page === 'Settings' && <Settings guest={guest} onProfile={() => setPage('Profile')} onSignOut={() => {
       void backend?.auth.signOut({ scope: 'local' }).then(({ error: failure }) => {
         if (failure) throw failure;
@@ -154,6 +156,9 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
       })}</View><Row><Button label="Workout history" kind="secondary" onPress={() => navigate('History')} /></Row>
     </Panel><Panel fill><Heading>Daily activity</Heading>
       <Spread><Copy strong>Steps</Copy><Copy>{steps.toLocaleString()} / {(profile?.steps ?? 8000).toLocaleString()}</Copy></Spread><Meter value={steps / (profile?.steps ?? 8000)} />
+      <Row><Button label="+500 steps" icon="add" kind="secondary" onPress={() => change((old) => ({
+        ...old,steps:{...old.steps,[today]:Math.min(200000,Math.max(old.steps[today] ?? 0,phoneSteps)+500)},
+      }))} /></Row>
       <Spread><Copy strong>Water</Copy><Copy>{water.toLocaleString()} / {(profile?.water ?? 2000).toLocaleString()} mL</Copy></Spread><Meter value={water / (profile?.water ?? 2000)} />
       <Row><Button label="+250 mL" icon="water-outline" kind="secondary" onPress={() => change((old) => ({ ...old, water: [...old.water, { day: today, id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()), ml: 250 }] }))} /></Row>
     </Panel></Columns>
@@ -161,10 +166,9 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
       <Spread><Copy>Current weight</Copy><Copy strong>{currentWeight ? decimal(fromKg(currentWeight, profile)) + ' ' + weightUnit(profile) : '—'}</Copy></Spread>
       {!!weights[1] && <Copy>{decimal(fromKg(weights[0].weight - weights[1].weight, profile))} {weightUnit(profile)} since the previous entry</Copy>}
       <Spread><Copy>Cardio today</Copy><Copy strong>{cardio.length ? cardio.reduce((total, item) => total + item.minutes, 0) + ' min' : 'No sessions'}</Copy></Spread>
-    </Panel><Panel fill><Heading>Nutrition targets</Heading>
-      <Spread><Copy>Calories</Copy><Copy strong>{profile?.calories ? profile.calories.toLocaleString() + ' kcal' : '—'}</Copy></Spread>
-      <Copy>Consumed and remaining calories appear in Phase 2.</Copy>
-      <Row>{([['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']] as const).map(([name, key]) => <View key={key} style={{ flex: 1 }}><Label>{name}</Label><Copy strong>{profile?.[key] ? profile[key] + ' g' : '—'}</Copy></View>)}</Row>
+    </Panel><Panel fill><Heading>Nutrition today</Heading>
+      <DailyNutrition entries={data.nutrition.entries.filter((entry) => entry.day === today)} profile={profile} nutrition={data.nutrition} compact />
+      <Row><Button label="Open food diary" icon="restaurant-outline" kind="secondary" onPress={() => navigate('Nutrition')} /></Row>
     </Panel></Columns>
     <Panel><Heading>Recent personal records</Heading>{prs.length ? prs.map((entry) => <Spread key={entry.setId}><Copy>{library.find((item) => item.id === entry.exerciseId)?.name} · {entry.day}</Copy><Copy strong>{decimal(fromKg(entry.estimate, profile))} {weightUnit(profile)} est. 1RM</Copy></Spread>) : <Copy>Log a completed weighted set to see your first record here.</Copy>}</Panel>
   </>;

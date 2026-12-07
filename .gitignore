@@ -9,3 +9,4 @@ dist/
 .expo-shared/
 supabase/.temp/
 supabase/.branches/
+!supabase/.env.example

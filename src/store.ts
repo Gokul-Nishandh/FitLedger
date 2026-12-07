@@ -15,6 +15,7 @@ type State = {
 let writes = Promise.resolve();
 let syncing = false;
 let loadToken = 0;
+const missingRpc = (error: { code?: string } | null) => error?.code === 'PGRST202';
 
 export const useLedger = create<State>((set, get) => ({
   data: emptyLedger, scope: null, ready: false, revision: 0, dirty: false, error: '', theme: 'Light', conflict: false,
@@ -47,16 +48,21 @@ export const useLedger = create<State>((set, get) => ({
     syncing = true;
     try {
       if (!initial.dirty) {
-        const { data, error } = await backend.rpc('fitledger_read');
+        const v2 = await backend.rpc('fitledger_read_v2');
+        const { data, error } = missingRpc(v2.error) ? await backend.rpc('fitledger_read') : v2;
         if (error) throw error;
         if (get().scope === initial.scope && !get().dirty && data) {
-          set({ data: { ...emptyLedger, ...data.document }, revision: data.revision, error: '', conflict: false });
+          set({ data: { ...emptyLedger, nutrition: get().data.nutrition, ...data.document }, revision: data.revision, error: '', conflict: false });
           persist(get());
         }
       }
       while (get().scope === initial.scope && get().dirty) {
         const current = get();
-        const { data, error } = await backend.rpc('fitledger_write', { document: current.data, expected: current.revision });
+        const args = { document: current.data, expected: current.revision };
+        const v2 = await backend.rpc('fitledger_write_v2', args);
+        const hasNutrition = Object.values(current.data.nutrition).some((value) => Array.isArray(value) ? value.length > 0 : value != null);
+        if (missingRpc(v2.error) && hasNutrition) throw new Error('Nutrition is saved on this device. Cloud sync is waiting for the nutrition migration.');
+        const { data, error } = missingRpc(v2.error) ? await backend.rpc('fitledger_write', args) : v2;
         if (error) throw error;
         if (get().scope !== initial.scope) break;
         set({ revision: data, dirty: get().data !== current.data, error: '', conflict: false });
@@ -76,7 +82,7 @@ export const useLedger = create<State>((set, get) => ({
     if (syncing || !original.conflict || !backend) return;
     syncing = true;
     try {
-      const { data, error } = await backend.rpc('fitledger_read');
+      const { data, error } = await backend.rpc('fitledger_read_v2');
       if (error) throw error;
       if (get().scope === original.scope && get().data === original.data && data) {
         set({ data: { ...emptyLedger, ...data.document }, revision: data.revision, dirty: false, conflict: false, error: '' });

@@ -14,7 +14,9 @@
       "expo-secure-store",
       ["expo-location", { "locationWhenInUsePermission": "Allow FitLedger to measure distance and pace during an outdoor workout." }],
       ["expo-sensors", { "motionPermission": "Allow FitLedger to count steps while you use the app." }],
-      ["expo-image-picker", { "photosPermission": "Allow FitLedger to select private progress photos.", "cameraPermission": false, "microphonePermission": false }]
+      ["expo-image-picker", { "photosPermission": "Allow FitLedger to select private meal and progress photos.", "cameraPermission": "Allow FitLedger to photograph meals.", "microphonePermission": false }],
+      ["expo-camera", { "cameraPermission": "Allow FitLedger to read food barcodes.", "recordAudioAndroid": false }],
+      ["expo-audio", { "microphonePermission": "Allow FitLedger to record spoken meal descriptions.", "enableBackgroundRecording": false }]
     ]
   }
 }

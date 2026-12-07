@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, ScrollView, RefreshControl, useColorScheme, useWindowDimensions, Platform, KeyboardAvoidingView, Modal, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -141,9 +141,13 @@ export function Busy() {
   const c = useColors();
   return <><View style={{ height: 82, borderRadius: 16, backgroundColor: c.surface }} /><ActivityIndicator color={c.accent} accessibilityLabel="Loading FitLedger" /></>;
 }
+const ScrollToStart = createContext<() => void>(() => {});
+export const useScrollToStart = () => useContext(ScrollToStart);
 export function Screen({ children, header, footer, refresh, motion = false }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; refresh?: () => Promise<void>; motion?: boolean }) {
   const c = useColors();
   const [refreshing, setRefreshing] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const scrollToStart = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   const reduced = useReducedMotion();
   const entrance = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -160,13 +164,13 @@ export function Screen({ children, header, footer, refresh, motion = false }: { 
     <StatusBar style={c.isDark ? 'light' : 'dark'} />
     {header && <View style={[styles.chrome, { borderBottomWidth: 1, borderColor: c.line }]}><View style={styles.frame}>{header}</View></View>}
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={async () => {
           setRefreshing(true); try { await refresh(); } finally { setRefreshing(false); }
         }} /> : undefined}>
         <Animated.View style={[styles.frame, move && { opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1] }), transform: [
           { translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [7, 0] }) },
-        ] }]}>{children}</Animated.View>
+        ] }]}><ScrollToStart.Provider value={scrollToStart}>{children}</ScrollToStart.Provider></Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
     {footer && <View style={[styles.chrome, { borderTopWidth: 1, borderColor: c.line, backgroundColor: c.surface }]}><View style={styles.frame}>{footer}</View></View>}

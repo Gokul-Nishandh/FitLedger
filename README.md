@@ -1,6 +1,6 @@
 # FitLedger
 
-FitLedger is an Expo training and body-progress journal for Android, iOS, and web. The first release tracks workouts, cardio, steps, water, and measurements. Scan and Nutrition have Phase 2 preview screens.
+FitLedger is an Expo training and nutrition journal for Android, iOS, and web. It tracks workouts, cardio, steps, water, and body measurements alongside a food diary, recipes, barcode lookup, typed meals, and opt-in AI meal scanning.
 
 ## Run locally
 
@@ -49,7 +49,22 @@ Follow the [full activation guide](SUPABASE_SETUP.md) for the migration dry run,
 4. In Google Cloud Console, create a **Web application** OAuth client. Add `http://localhost:8081` and any deployed web origin under Authorized JavaScript origins. Register **`https://srlojuidrtnatecpjtpv.supabase.co/auth/v1/callback`** as the authorized redirect URI. Enable Google in Supabase Authentication → Providers and enter the Google **client ID and secret** there. Add test users if the Google app is in testing mode.
 5. Test a verification email and a recovery link on the same browser or native app that initiated the PKCE flow. Confirm SMTP delivery, the email template redirect placeholders, and the native callback in an installed dev build.
 
-The existing authentication settings allow email sign-up with verification. Google is currently disabled. See [Supabase Google authentication](https://supabase.com/docs/guides/auth/social-login/auth-google) and [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+The hosted authentication settings support email verification and Google sign-in. See [Supabase Google authentication](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+## Phase 2 nutrition
+
+Open **Nutrition** for the food diary, recipes, targets, and trends. Open **Scan** to review a typed meal, look up a barcode, or analyze a photograph. You always choose the food match, quantity, meal category, and date before confirming. Reference recipes are approximate. Use a custom recipe and measured cooked yield for home cooking.
+
+The Phase 2 migration, `supabase/migrations/20261207121537_fitledger_nutrition.sql`, is already applied to the existing project. The deployed `food-lookup` function uses Open Food Facts by default and supports an optional `FDC_API_KEY` for USDA branded search. Set `OPENAI_API_KEY` in **Supabase → Edge Functions → Secrets** to enable photo analysis and voice transcription through `nutrition-tools`. The optional models, daily request limit and result metadata retention are listed in [supabase/.env.example](supabase/.env.example). Keep every provider key out of Expo configuration and source control.
+
+For a guest review that includes the synthetic scan fixture:
+
+```powershell
+$env:EXPO_PUBLIC_LOCAL_REVIEW='1'
+npm.cmd run web -- --localhost --port 8084
+```
+
+See [Phase 2 verification and limitations](PHASE_2_REPORT.md). Run `npm.cmd run nutrition:evaluate` for the synthetic evaluation, or pass a labeled JSON fixture path to evaluate measured results.
 
 ### Data and calculations
 

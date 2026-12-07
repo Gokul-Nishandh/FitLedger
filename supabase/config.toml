@@ -2,3 +2,9 @@ project_id = "fitledger"
 
 [functions.delete-account]
 verify_jwt = true
+
+[functions.nutrition-tools]
+verify_jwt = true
+
+[functions.food-lookup]
+verify_jwt = true
