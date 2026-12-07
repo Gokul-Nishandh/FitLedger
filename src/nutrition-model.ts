@@ -1,3 +1,4 @@
+import { uuid } from './uuid';
 import { z } from 'zod';
 
 export const nutrientNames = { kcal: 'Calories', protein: 'Protein', carbs: 'Carbs', fat: 'Fat', fibre: 'Fibre', sugar: 'Sugar', sodium: 'Sodium' } as const;
@@ -28,7 +29,7 @@ export function positiveNumber(input: string, min = 0.1, max = MAX_GRAMS): numbe
   const number = Number(input.trim().replace(',', '.'));
   return number >= min && number <= max ? number : null;
 }
-export const newId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+export const newId = uuid;
 export const unitFor = (key: Nutrient) => key === 'kcal' ? 'kcal' : key === 'sodium' ? 'mg' : 'g';
 export const tally = (key: Nutrient, value?: number) => value == null ? '—' : Math.round(value * (key === 'kcal' || key === 'sodium' ? 1 : 10)) / (key === 'kcal' || key === 'sodium' ? 1 : 10);
 export function gramsFor(food: Food, quantity: number, unit: string) {

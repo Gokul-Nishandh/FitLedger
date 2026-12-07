@@ -10,6 +10,7 @@ async function open() {
 }
 
 export const local = {
+  async remove(key: string) { await (await open()).runAsync('DELETE FROM local_values WHERE key = ?', key); },
   async get(key: string) {
     return (await (await open()).getFirstAsync<{ value: string }>('SELECT value FROM local_values WHERE key = ?', key))?.value ?? null;
   },

@@ -1,3 +1,5 @@
+import { ExtraSettings } from './extra-settings';
+import { shareReport } from './share-report';
 import { useState } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -5,10 +7,10 @@ import { useForm, Controller } from 'react-hook-form';
 import * as WebBrowser from 'expo-web-browser';
 import { z } from 'zod';
 import { backend, callbackUrl } from './backend';
-import { defaults, estimateEnergy, goals, profileSchema, splits, type Profile } from './model';
+import { dayKey, defaults, estimateEnergy, goals, profileSchema, splits, type Profile } from './model';
 import { message, useLedger } from './store';
 import { Poster } from './poster';
-import { Button, Choices, Copy, Field, Heading, IconButton, Notice, Panel, Row, Screen, Spread, Title, useColors } from './ui';
+import { Button, Choices, Copy, Disclosure, Field, Heading, IconButton, Notice, Panel, Row, Screen, Spread, Title, useColors } from './ui';
 
 type AuthMode = 'Sign in' | 'Register' | 'Forgot password' | 'Resend verification';
 export function Auth({ reset = false }: { reset?: boolean }) {
@@ -138,37 +140,43 @@ export function ProfileForm({ initial, onSave, onBack }: { initial?: Profile | n
   </Screen>;
 }
 
-export function Settings({ guest, onProfile, onSignOut }: { guest: boolean; onProfile: () => void; onSignOut: () => void }) {
-  const { theme, setTheme, data, conflict, restoreCloud } = useLedger();
+export function Settings({ guest, onProfile, onSignOut }: { guest: boolean; onProfile: () => void; onSignOut: (deleted?:boolean) => Promise<void> }) {
+  const { theme, setTheme, data, conflict, restoreCloud, keepLocal } = useLedger();
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [exported, setExported] = useState(false);
-  const [replace, setReplace] = useState(false);
+  const [replace, setReplace] = useState<'cloud'|'local'|null>(null);
+  const [danger,setDanger] = useState(false);
   return <>
     <Title>Settings</Title>
     <Panel><Heading>Appearance</Heading><Choices items={['Dark', 'Light', 'System'] as const} value={theme} onChange={setTheme} /></Panel>
     <Panel><Heading>Profile</Heading><Copy>{data.profile?.name ?? 'Local preview'} · {data.profile?.units ?? 'Metric'}</Copy><Row><Button label="Edit profile" onPress={onProfile} /></Row></Panel>
+    <ExtraSettings />
     <Panel><Heading>{guest ? 'Local preview' : 'Account'}</Heading>
       <Copy>{guest ? 'Entries are stored on this device or browser.' : 'Entries sync to your FitLedger account.'}</Copy>
-      <Row><Button label={exported ? 'Hide export' : 'Show data export'} kind="secondary" onPress={() => setExported(!exported)} />
-        {!guest && <Button label="Sign out" kind="secondary" onPress={onSignOut} />}</Row>
+      <Row><Button label="Download data export" icon="download-outline" kind="secondary" onPress={() => {
+        void shareReport('fitledger-data-'+dayKey()+'.json',data).catch((reason) => setError(message(reason)));
+      }} /><Button label={exported ? 'Hide export' : 'Show data export'} kind="secondary" onPress={() => setExported(!exported)} />
+        {!guest && <Button label="Sign out" kind="secondary" onPress={() => { setError(""); void onSignOut().catch((reason) => setError(message(reason))); }} />}</Row>
       {exported && <Row><Field label="Export JSON" multiline editable={false} value={JSON.stringify(data, null, 2)} /></Row>}
       {conflict && <>
-        <Copy>Another device saved a newer ledger. Export this device’s data before replacing its unsynced entries.</Copy>
-        <Button label={replace ? 'Confirm replacing local entries' : 'Restore cloud ledger'} kind={replace ? 'danger' : 'secondary'} onPress={() => {
-          if (replace) { setReplace(false); void restoreCloud(); }
-          else setReplace(true);
-        }} />
-        {replace && <Button label="Keep local entries" kind="secondary" onPress={() => setReplace(false)} />}
+        <Copy>Another device changed the same entries. Download a copy before resolving the conflict.</Copy>
+        {replace ? <Row><Button label={replace === 'cloud' ? 'Confirm replacing local entries' : 'Confirm keeping local changes'} kind="danger" onPress={() => {
+          if (replace === 'cloud') void restoreCloud(); else void keepLocal();
+          setReplace(null);
+        }} /><Button label="Cancel" kind="secondary" onPress={() => setReplace(null)} /></Row> :
+          <Row><Button label="Restore cloud ledger" kind="secondary" onPress={() => setReplace('cloud')} />
+            <Button label="Keep local changes" kind="secondary" onPress={() => setReplace('local')} /></Row>}
       </>}
-      {!guest && <><Copy>Type DELETE to permanently remove your account and fitness records.</Copy><Row><Field label="Account deletion confirmation" value={confirm} onChangeText={setConfirm} autoCapitalize="characters" /></Row>
+      {!guest && <Disclosure label="Delete account" expanded={danger} onPress={() => { setDanger(!danger); setConfirm(''); }} />}
+      {danger && !guest && <><Copy>Type DELETE to permanently remove your account and fitness records.</Copy><Row><Field label="Account deletion confirmation" value={confirm} onChangeText={setConfirm} autoCapitalize="characters" /></Row>
         <Button label="Delete account" kind="danger" disabled={confirm !== 'DELETE' || busy} onPress={() => {
           setBusy(true); setError('');
           void backend?.functions.invoke('delete-account', { body: { confirm } }).then(({ error: failure }) => {
-            if (failure) throw failure; onSignOut();
+            if (failure) throw failure; return onSignOut(true);
           }).catch((reason) => setError(message(reason))).finally(() => setBusy(false));
-        }} /><Notice text={error} /></>}
+        }} /></>}<Notice text={error} />
     </Panel>
   </>;
 }

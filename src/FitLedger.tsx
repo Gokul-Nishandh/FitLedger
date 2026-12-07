@@ -1,5 +1,9 @@
+import { cancelReminders } from './reminders';
+import { Coach } from './coach-screen';
+import { QuickWorkout } from './workout-assist';
+import FormAnalysis from './form-analysis';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { BackHandler, Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, BackHandler, Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { type Session } from '@supabase/supabase-js';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
@@ -12,9 +16,10 @@ import { MealScanner } from './meal-scanner';
 import { NutritionScreen } from './nutrition-screen';
 import { DailyNutrition } from './nutrition-analytics';
 import { Poster, posterImages } from './poster';
-import { useDeviceTracking, useTracking } from './use-tracking';
+import { clearTrackingCache, useDeviceTracking, useTracking } from './use-tracking';
+import { activitySteps } from './fitness-insights';
 import { dayKey, daysAgo, decimal, fromKg, records, weightUnit, weekdays } from './model';
-import { message, useLedger } from './store';
+import { useLedger } from './store';
 import { Busy, Button, Columns, Copy, Heading, Icon, IconButton, Meter, Notice, Panel, Row, Screen, Spread, Title, tactile, useColors } from './ui';
 import { History, Library, WorkoutEditor, Workouts, libraryOf, startWorkout } from './workouts';
 
@@ -23,16 +28,18 @@ const tabs = [
   ['Nutrition', 'restaurant-outline'], ['Progress', 'stats-chart-outline'],
 ] as const;
 type Tab = typeof tabs[number][0];
-type Page = Tab | 'Track' | 'Active' | 'Library' | 'History' | 'Cardio' | 'Daily' | 'Water' | 'Settings' | 'Profile' | 'Weight';
-const parent = (page: Page): Page => ['Active', 'Library', 'History'].includes(page) ? 'Workout' : page === 'Profile' ? 'Settings' : page === 'Weight' ? 'Progress' : page === 'Scan' ? 'Nutrition' : 'Home';
+type Page = Tab | 'Track' | 'Active' | 'Library' | 'History' | 'Cardio' | 'Daily' | 'Water' | 'Settings' | 'Profile' | 'Weight' | 'Coach' | 'Form';
+const parent = (page: Page): Page => ['Active', 'Library', 'History'].includes(page) ? 'Workout' : page === 'Profile' ? 'Settings' : page === 'Form' ? 'Workout' : page === 'Weight' ? 'Progress' : page === 'Scan' ? 'Nutrition' : 'Home';
 export default function FitLedger() {
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const [session, setSession] = useState<Session | null | undefined>(backend ? undefined : null);
   const [page, setPage] = useState<Page>('Home');
   const [diaryDay,setDiaryDay] = useState<string>();
-  const [authError, setAuthError] = useState('');
+  const [diaryMeal,setDiaryMeal] = useState<string>();
+  const [quick,setQuick] = useState(false);
+
   const [fontReady, fontError] = useFonts({ FitDisplay: BarlowCondensed_700Bold });
-  const { data, change, load, sync, ready, error, setTheme, scope } = useLedger();
+  const { data, change, load, sync, ready, error, storageError, setTheme, scope, clearCache } = useLedger();
   const c = useColors();
   const guest = !backend;
   const uid = session?.user.id;
@@ -56,6 +63,12 @@ export default function FitLedger() {
     });
     return () => subscription.remove();
   }, [page]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change',(state) => { if (state === 'active') void sync(); });
+    const online = () => { void sync(); };
+    if (typeof window !== 'undefined') window.addEventListener?.('online',online);
+    return () => { subscription.remove(); if (typeof window !== 'undefined') window.removeEventListener?.('online',online); };
+  },[sync]);
   if ((!fontReady && !fontError) || session === undefined) return <Screen><Busy /></Screen>;
   if (reset === '1' && session) return <Auth reset />;
   if (!guest && !session) return <Auth />;
@@ -69,19 +82,22 @@ export default function FitLedger() {
       <View style={{ backgroundColor: c.primary, borderTopRightRadius: 14, borderBottomLeftRadius: 14, width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }}><Icon name="flash" color={c.ink} size={21} /></View>
       <Text style={{ color: c.text, fontFamily: fontReady ? 'FitDisplay' : undefined, fontSize: 28, fontWeight: fontReady ? undefined : '800' }}>FitLedger</Text>
     </Row><Row><IconButton label={c.isDark ? 'Switch to light mode' : 'Switch to dark mode'} icon={c.isDark ? 'sunny-outline' : 'moon-outline'} onPress={() => setTheme(c.isDark ? 'Light' : 'Dark')} />
-      <IconButton label="Settings" icon="settings-outline" onPress={() => setPage('Settings')} /></Row></Spread>}
+      <IconButton label="Coach" icon="chatbubble-ellipses-outline" onPress={() => setPage("Coach")} /><IconButton label="Settings" icon="settings-outline" onPress={() => setPage('Settings')} /></Row></Spread>}
     footer={<View accessibilityRole="tablist" style={{ flexDirection: 'row', width: '100%' }}>{tabs.map(([tab, icon]) => {
       const active = tab === selectedTab;
-      return <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => { tactile(); if (tab === 'Nutrition') setDiaryDay(undefined); setPage(tab); }}
+      return <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => { tactile(); if (tab === 'Nutrition') { setDiaryDay(undefined); setDiaryMeal(undefined); } setPage(tab); }}
         style={({ pressed }) => ({ minHeight: 54, flex: 1, minWidth: 0, paddingVertical: 4, gap: 3, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
         <View style={{ backgroundColor: active || tab === 'Scan' ? c.primary : 'transparent', width: 47, height: 29, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} color={active || tab === 'Scan' ? c.ink : tab === 'Home' && recording ? c.warm : c.muted} /></View>
         <Text style={{ color: active ? c.accent : c.muted, fontSize: 11, fontWeight: active ? '800' : '600' }}>{tab}</Text>
       </Pressable>;
     })}</View>}>
-    <Notice text={error || authError} />
+    <Notice text={storageError || error} />
     {!!error && !guest && <Row><Button label="Retry sync" kind="secondary" onPress={() => void sync()} /><Button label="Account settings" kind="secondary" onPress={() => setPage('Settings')} /></Row>}
     {page === 'Home' && <Dashboard navigate={setPage} guest={guest} />}
-    {page === 'Workout' && <Workouts navigate={setPage} />}
+    {page === 'Workout' && <><Workouts navigate={setPage} /><Row><Button label="Quick workout log" kind="secondary" icon="mic-outline" onPress={() => setQuick(true)} /><Button label="Form camera" kind="secondary" icon="videocam-outline" onPress={() => setPage('Form')} /></Row></>}
+    {page === 'Coach' && <Coach onSettings={() => setPage('Settings')} />}
+    {page === 'Form' && <FormAnalysis />}
+    {quick && <QuickWorkout onClose={() => setQuick(false)} onActive={() => { setQuick(false);setPage('Active'); }} />}
     {page === 'Active' && <WorkoutEditor onClose={() => setPage('Workout')} />}
     {page === 'History' && <History />}
     {page === 'Library' && <Library />}
@@ -89,13 +105,17 @@ export default function FitLedger() {
     {page === 'Cardio' && <CardioScreen />}
     {(page === 'Daily' || page === 'Water') && <Daily waterOnly={page === 'Water'} />}
     {(page === 'Progress' || page === 'Weight') && <Progress logInitially={page === 'Weight'} />}
-    {page === 'Scan' && <MealScanner onDiary={(day) => { setDiaryDay(day);setPage('Nutrition'); }} />}
-    {page === 'Nutrition' && <NutritionScreen initialDay={diaryDay} onScan={() => setPage('Scan')} onProfile={() => setPage('Profile')} />}
-    {page === 'Settings' && <Settings guest={guest} onProfile={() => setPage('Profile')} onSignOut={() => {
-      void backend?.auth.signOut({ scope: 'local' }).then(({ error: failure }) => {
-        if (failure) throw failure;
-        setPage('Home');
-      }).catch((reason) => setAuthError(message(reason)));
+    {page === 'Scan' && <MealScanner onDiary={(day,meal) => { setDiaryDay(day);setDiaryMeal(meal);setPage('Nutrition'); }} />}
+    {page === 'Nutrition' && <NutritionScreen initialDay={diaryDay} initialMeal={diaryMeal} onScan={() => setPage('Scan')} onProfile={() => setPage('Profile')} />}
+    {page === 'Settings' && <Settings guest={guest} onProfile={() => setPage('Profile')} onSignOut={async (deleted = false) => {
+      if (!backend || !uid) return;
+      if (!deleted && (useLedger.getState().dirty || useLedger.getState().storageError)) throw new Error('Sync your pending changes before signing out.');
+      if (!deleted && useTracking.getState().scope === uid && useTracking.getState().draft) throw new Error('Save or discard the current outdoor session before signing out.');
+      const result = await backend.auth.signOut({ scope:'local' });
+      if (result.error && !deleted) throw result.error;
+      await Promise.all([clearCache(uid),clearTrackingCache(uid)]);
+      await cancelReminders().catch(() => {});
+      setPage('Home');
     }} />}
   </Screen>;
 }
@@ -111,7 +131,7 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
   const workouts = Array.from({ length: 7 }, (_, index) => daysAgo(6 - index));
   const phoneSteps = useTracking((state) => state.steps[today] ?? 0);
   const tracking = useTracking((state) => state.draft);
-  const steps = Math.max(data.steps[today] ?? 0, phoneSteps);
+  const steps = Math.max(activitySteps(data,today) ?? 0, phoneSteps);
   const water = data.water.filter((entry) => entry.day === today).reduce((sum, entry) => sum + entry.ml, 0);
   const cardio = data.cardio.filter((item) => item.day === today);
   const weights = data.measurements.filter((entry) => entry.weight > 0).sort((a, b) => b.day.localeCompare(a.day));
@@ -157,7 +177,7 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
     </Panel><Panel fill><Heading>Daily activity</Heading>
       <Spread><Copy strong>Steps</Copy><Copy>{steps.toLocaleString()} / {(profile?.steps ?? 8000).toLocaleString()}</Copy></Spread><Meter value={steps / (profile?.steps ?? 8000)} />
       <Row><Button label="+500 steps" icon="add" kind="secondary" onPress={() => change((old) => ({
-        ...old,steps:{...old.steps,[today]:Math.min(200000,Math.max(old.steps[today] ?? 0,phoneSteps)+500)},
+        ...old,steps:{...old.steps,[today]:Math.min(200000,Math.max(activitySteps(old,today) ?? 0,phoneSteps)+500)},
       }))} /></Row>
       <Spread><Copy strong>Water</Copy><Copy>{water.toLocaleString()} / {(profile?.water ?? 2000).toLocaleString()} mL</Copy></Spread><Meter value={water / (profile?.water ?? 2000)} />
       <Row><Button label="+250 mL" icon="water-outline" kind="secondary" onPress={() => change((old) => ({ ...old, water: [...old.water, { day: today, id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()), ml: 250 }] }))} /></Row>

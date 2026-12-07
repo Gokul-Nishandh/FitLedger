@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import { local } from './local';
@@ -20,6 +20,12 @@ export const useTracking = create<Tracking>(() => empty);
 const get = useTracking.getState;
 const set = useTracking.setState;
 const key = (scope: string) => 'mobile-tracking-' + scope;
+let trackingWrites = Promise.resolve();
+export async function clearTrackingCache(scope: string) {
+  if (get().scope === scope) set({...empty});
+  await trackingWrites;
+  await local.remove(key(scope));
+}
 const failure = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export function pauseOutdoor() {
@@ -46,12 +52,11 @@ export function useDeviceTracking(scope: string | null) {
   const loaded = useTracking((state) => state.scope);
   const started = useTracking((state) => state.draft?.started);
   const active = foreground && !!scope && scope === loaded;
-  const pendingWrites = useRef(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
     set({ ...empty });
-    if (scope) void pendingWrites.current.then(() => local.get(key(scope))).then((stored) => {
+    if (scope) void trackingWrites.then(() => local.get(key(scope))).then((stored) => {
       if (!alive) return;
       const saved: Partial<Tracking> = stored ? JSON.parse(stored) : {};
       set({ scope, enabled: !!saved.enabled, steps: saved.steps ?? {}, draft: saved.draft ? { ...saved.draft, started: null } : null });
@@ -71,7 +76,7 @@ export function useDeviceTracking(scope: string | null) {
       const { enabled, steps, draft } = get();
       const paused = draft ? { ...draft, milliseconds: outdoorSeconds(draft) * 1000, started: null } : null;
       pending = false;
-      pendingWrites.current = pendingWrites.current.then(() => local.set(key(scope), JSON.stringify({ enabled, steps, draft: paused })))
+      trackingWrites = trackingWrites.then(() => local.set(key(scope), JSON.stringify({ enabled, steps, draft: paused })))
         .catch(() => { if (get().scope === scope) set({ stepError: 'This device could not save tracking data.' }); });
     };
     const cancel = useTracking.subscribe((state, before) => {

@@ -25,15 +25,17 @@ test('migration round trips nested records, rejects stale writes and isolates us
     `);
     await db.exec(await readFile('supabase/migrations/20261207000100_fitledger_phase_one.sql', 'utf8'));
     await db.exec(await readFile('supabase/migrations/20261207121537_fitledger_nutrition.sql', 'utf8'));
+    await db.exec(await readFile('supabase/migrations/20261207130312_fitledger_coaching.sql', 'utf8'));
     const alice = '00000000-0000-0000-0000-000000000001';
     const bob = '00000000-0000-0000-0000-000000000002';
     await db.exec('set role anon');
     await assert.rejects(db.query('select public.fitledger_read()'), /permission denied/i);
     await assert.rejects(db.query('select public.fitledger_read_v2()'), /permission denied/i);
+    await assert.rejects(db.query('select public.fitledger_read_v3()'), /permission denied/i);
     await db.exec('set role authenticated');
     const identity = (user: string) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
     await identity(alice);
-    const { nutrition, ...base } = emptyLedger;
+    const { nutrition, coaching, ...base } = emptyLedger;
     const document = {
       ...base,
       profile: { ...defaults, name: 'Alice', age: 30, height: 170, weight: 72, targetWeight: 70 },
@@ -76,7 +78,24 @@ test('migration round trips nested records, rejects stale writes and isolates us
     await identity(alice);
     assert.equal((await writeV2({ ...v2,nutrition: { ...v2.nutrition,entries:[],recipes:[] } },3)).rows[0].revision,4);
     assert.deepEqual((await readV2()).rows[0].state.document.nutrition.entries,[]);
+    const requestId = '00000000-0000-4000-8000-000000000003';
+    const phase3 = {...v2,coaching:{...coaching,aiConsent:true,recovery:[{id:'2026-12-07',day:'2026-12-07',sleep:7,quality:4,restingHeart:null,soreness:1,energy:3}]}};
+    const writeV3 = () => db.query<{ revision:number }>('select public.fitledger_write_v3($1::jsonb,4,$2) as revision',[JSON.stringify(phase3),requestId]);
+    assert.equal((await writeV3()).rows[0].revision,5);
+    assert.equal((await writeV3()).rows[0].revision,5);
+    const readV3 = () => db.query<{state:{revision:number;document:typeof phase3}}>('select public.fitledger_read_v3() as state');
+    assert.deepEqual((await readV3()).rows[0].state.document.coaching,phase3.coaching);
+    assert.equal((await writeV2(v2,5)).rows[0].revision,6);
+    assert.deepEqual((await readV3()).rows[0].state.document.coaching,phase3.coaching);
+    await identity(bob);
+    assert.deepEqual((await readV3()).rows[0].state.document.coaching,{});
+    assert.deepEqual((await db.query('select * from public.fitledger_sync_receipts')).rows,[]);
+    await assert.rejects(db.query('select public.fitledger_coach_reserve($1)',[bob]),/permission denied/);
     await db.exec('set role service_role');
+    for (let i=0;i<13;i++) {
+      const result = await db.query<{ allowed:boolean }>('select public.fitledger_coach_reserve($1) as allowed',[alice]);
+      assert.equal(result.rows[0].allowed,i<12);
+    }
     const reserve = (id: string) => db.query<{ value:{status:string;result?:unknown} }>('select public.fitledger_scan_begin($1,$2,$3,1,7) as value',[alice,id,'photo']);
     assert.equal((await reserve(bob)).rows[0].value.status,'reserved');
     assert.equal((await reserve(bob)).rows[0].value.status,'processing');

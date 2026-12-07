@@ -1,3 +1,6 @@
+import { notifyPersonalRecord } from './reminders';
+import { SetSuggestion } from './workout-assist';
+import { uuid } from './uuid';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { exercises, equipmentOptions, muscles } from './exercises';
@@ -10,7 +13,7 @@ import { Poster } from './poster';
 import { clockText } from './tracking-math';
 import { Button, Choices, Columns, Copy, Field, Heading, IconButton, Label, Meter, Notice, Panel, Row, Sheet, Spread, Title, Trend, Value, useColors } from './ui';
 
-export const id = () => globalThis.crypto?.randomUUID?.() ?? (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+export const id = uuid;
 export const libraryOf = (data: Ledger) => [...exercises, ...data.custom];
 export function startWorkout(template?: Template) {
   const store = useLedger.getState();
@@ -186,6 +189,9 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
     const saved = { ...workout, finishedAt: workout.finishedAt ?? Date.now(), pausedMs: workout.pausedMs + (workout.pausedAt ? Date.now() - workout.pausedAt : 0), pausedAt: undefined, restUntil: undefined };
     if (!history && workout.restAlerts) void setRestAlert(null).catch(() => {});
     change((old) => ({ ...old, active: history ? old.active : null, workouts: [...old.workouts.filter((item) => item.id !== saved.id), saved] }));
+    if (!history && records([...data.workouts,saved]).some((item) => saved.exercises.some((row) => row.sets.some((set) => set.id === item.setId)))) {
+      void notifyPersonalRecord(data.coaching).catch(() => {});
+    }
     onClose();
   };
   return <>
@@ -229,6 +235,13 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
           <IconButton label="Remove exercise" icon="close" onPress={() => update({ ...workout, runningSet: row.sets.some((set) => set.id === workout.runningSet?.id) ? undefined : workout.runningSet, exercises: workout.exercises.filter((item) => item.id !== row.id) })} />
         </Row>
         <Row><Field label="Superset group" placeholder="e.g. A" value={row.group} onChangeText={(group) => setRow(row.id, { group })} maxLength={12} /><Field label="Exercise notes" value={row.notes} onChangeText={(notes) => setRow(row.id, { notes })} /></Row>
+        {!history && exercise && row.sets.some((set) => !set.done) && <SetSuggestion exercise={exercise} onApply={(values) => {
+          const next = row.sets.find((set) => !set.done);
+          if (next) {
+            setWeightDrafts((old) => { const copy = {...old}; delete copy[next.id]; return copy; });
+            setRow(row.id,{sets:row.sets.map((item) => item.id === next.id ? {...item,...values} : item)});
+          }
+        }} />}
         {row.sets.map((set, setIndex) => {
           const last = prior?.[setIndex];
           const amend = (patch: Partial<SetEntry>, session?: Partial<Workout>) => setRow(row.id, { sets: row.sets.map((item) => item.id === set.id ? { ...item, ...patch } : item) }, session);

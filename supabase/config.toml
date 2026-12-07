@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.food-lookup]
 verify_jwt = true
+
+[functions.fitness-coach]
+verify_jwt = true

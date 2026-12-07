@@ -101,3 +101,10 @@ Run `node tests/browser.mjs` while the preview is running in another terminal. T
 The production web bundle is in `dist`. For Expo Hosting, log in with EAS, link the intended project, set public build environment values, export web, then run `eas deploy`. Vercel can also build this directory using the included configuration. With authorized Expo access, the `preview` build profile produces an APK and `production` produces an AAB. See [Expo Hosting](https://docs.expo.dev/eas/hosting/introduction/) and [EAS APK builds](https://docs.expo.dev/build-reference/apk/).
 
 See [PHASE_1_REPORT.md](PHASE_1_REPORT.md) for verified results and remaining release work.
+
+
+## Phase 3
+
+Open **Coach** from the top bar, or **Progress** for strength, nutrition, body, cardio, activity and recovery views. The diary puts each meal in a dropdown. Use **Quick workout log** for typed or spoken sets. **Form camera** is an experimental browser-only tool.
+
+See [Phase 3 report](PHASE_3_REPORT.md), [Architecture](ARCHITECTURE.md), [Database schema](DATABASE_SCHEMA.md), [Auth setup](AUTH_SETUP.md), [Google OAuth](GOOGLE_OAUTH_SETUP.md), [AI setup](AI_SETUP.md), [Deployment](DEPLOYMENT.md), [Testing](TESTING.md), [Security](SECURITY.md), [Privacy](PRIVACY.md), and [ML research](ML_PIPELINE.md).

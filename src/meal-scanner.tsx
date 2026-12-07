@@ -13,7 +13,7 @@ import { useNutrition } from './nutrition-screen';
 import { message } from './store';
 import { discardMedia } from './temporary-media';
 import CameraBarcode from './camera-barcode';
-import { Button, Choices, Copy, Field, Heading, Icon, Label, Notice, Panel, Row, Sheet, Spread, Title, Value, useColors, useScrollToStart } from './ui';
+import { Button, Choices, Copy, Dropdown, Field, Heading, Icon, Label, Notice, Panel, Row, Sheet, Spread, Title, Value, useColors, useScrollToStart } from './ui';
 
 type Draft = {
   id: string; label: string; food?: Food; grams: string; estimate?: number;
@@ -48,7 +48,7 @@ function requestId() {
     const number = Math.floor(Math.random()*16); return (key === 'x' ? number : number & 3 | 8).toString(16);
   });
 }
-function VoiceInput({ onText }: { onText: (text:string) => void }) {
+export function VoiceInput({ onText, target = "meal description" }: { onText: (text:string) => void; target?: string }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const state = useAudioRecorderState(recorder,400);
   const [busy,setBusy] = useState(false);
@@ -65,15 +65,15 @@ function VoiceInput({ onText }: { onText: (text:string) => void }) {
         if (!uri) throw new Error('No recording was captured.');
         const recording = await (await fetch(uri)).blob();
         const audio = new Uint8Array(await recording.arrayBuffer());
-        if (!audio.length || audio.length > 2_100_000) throw new Error('Record a shorter meal description.');
+        if (!audio.length || audio.length > 2_100_000) throw new Error('Record a shorter ' + target + '.');
         const mime = Platform.OS === 'web' ? recording.type.split(';')[0] || 'audio/webm' : 'audio/mp4';
         const text = await transcribeVoice({ action:'voice',requestId:requestId(),audio:bytes64(audio),mime,language:language === 'Tamil' ? 'ta' : 'en' });
         setSentUri(uri);discardMedia(uri);onText(text);
         return;
       }
-      if (!backend) throw new Error('Sign in to transcribe a recording, or type your meal below.');
+      if (!backend) throw new Error('Sign in to transcribe a recording, or type your ' + target + '.');
       const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error('Allow microphone access or type your meal below.');
+      if (!permission.granted) throw new Error('Allow microphone access or type your ' + target + '.');
       await setAudioModeAsync({ allowsRecording:true,playsInSilentMode:true });
       await recorder.prepareToRecordAsync();
       recorder.record();
@@ -82,13 +82,13 @@ function VoiceInput({ onText }: { onText: (text:string) => void }) {
   }
   return <View style={{ gap:7 }}>
     <Choices items={['English','Tamil'] as const} value={language} onChange={setLanguage} />
-    <Button label={busy ? 'Working…' : state.isRecording ? 'Stop and transcribe' : recorder.uri && recorder.uri !== sentUri ? 'Transcribe recording' : 'Record meal description'}
+    <Button label={busy ? 'Working…' : state.isRecording ? 'Stop and transcribe' : recorder.uri && recorder.uri !== sentUri ? 'Transcribe recording' : 'Record ' + target}
       kind="secondary" icon="mic-outline" disabled={busy} onPress={() => void toggle()} />
     {state.isRecording && <Copy>Recording… {Math.floor(state.durationMillis/1000)} / 25 s</Copy>}
     <Notice text={error} />
   </View>;
 }
-export function MealScanner({ onDiary }: { onDiary: (day?: string) => void }) {
+export function MealScanner({ onDiary }: { onDiary: (day?: string, meal?: string) => void }) {
   const { nutrition,update,createFood,favourite } = useNutrition();
   const colors = useColors();
   const [mode,setMode] = useState<typeof options[number]>('Meal photo');
@@ -193,7 +193,7 @@ export function MealScanner({ onDiary }: { onDiary: (day?: string) => void }) {
       ...part,id:newId(),day,meal,scanId:sourceId,estimatedGrams:rows.find((row) => row.id === part.id)?.estimate,
     }));
     update((old) => ({ ...old,entries:[...old.entries,...confirmed] }));
-    setPhotos([]);onDiary(day);
+    setPhotos([]);onDiary(day, meal);
   }
   return <>
     <Spread><Title>{rows ? 'Review meal' : 'Scan'}</Title><Button label="Open diary" kind="secondary" onPress={() => onDiary()} /></Spread>
@@ -255,7 +255,7 @@ export function MealScanner({ onDiary }: { onDiary: (day?: string) => void }) {
       <Row><Field label="Extra cooking oil (g, optional)" value={oil} onChangeText={setOil} keyboardType="decimal-pad" maxLength={6} />
         <Field label="Meal date (YYYY-MM-DD)" value={day} onChangeText={setDay} maxLength={10} /></Row>
       <Copy>Add oil here only when it is missing from the selected food or recipe.</Copy>
-      <Choices items={categories} value={meal} onChange={setMeal} />
+      <Dropdown label="Meal" items={categories} value={meal} onChange={setMeal} />
       <Row><Button label="Confirm meal" icon="checkmark" disabled={!complete} onPress={confirm} />
         <Button label="Start another scan" kind="secondary" onPress={() => { resetReview();photoFiles.current.forEach(discardMedia);photoFiles.current.clear();setPhotos([]); }} /></Row>
     </>}

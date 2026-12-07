@@ -149,8 +149,10 @@ try {
   await field('Quantity').fill('90');
   await button('Add portion').click();
   await page.getByText(/90 g · .* kcal/).first().waitFor();
+  await button('Options for Idli').click();
   await button('Move Idli').click();
-  await button('Breakfast').click();
+  await button('Move to meal').click();
+  await page.getByRole('dialog').getByRole('button',{name:'Breakfast',exact:true}).click();
   await button('Copy Breakfast').waitFor();
   await button('Add to Breakfast').click();
   await button('Create food').click();
@@ -174,6 +176,8 @@ try {
   await page.getByText(/Whole recipe: 260 kcal/).waitFor();
   await button('Save recipe').click();
   await button('Log Test rice bowl').click();
+  await button('Meal').click();
+  await page.getByRole('dialog').getByRole('button',{name:'Dinner',exact:true}).click();
   await button('Add portion').click();
   await button('Edit Test rice bowl').waitFor();
   await button('Trends').click();

@@ -1,3 +1,4 @@
+import { SuggestedMeals } from './coach-screen';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { dayKey, estimateEnergy, validDay } from './model';
@@ -5,7 +6,7 @@ import { copyItems, meals, newId, positiveNumber, recipeFood, snapshot, tally, t
 import { DailyNutrition, NutritionAnalytics } from './nutrition-analytics';
 import { FoodPicker } from './nutrition-picker';
 import { useLedger } from './store';
-import { Button, Choices, Copy, Field, Heading, Label, Notice, Panel, Row, Sheet, Spread, Title, useColors } from './ui';
+import { Button, Choices, Copy, Disclosure, Dropdown, Field, Heading, Label, Notice, Panel, Row, Sheet, Spread, Title, useColors } from './ui';
 
 type Update = (change: (nutrition: Nutrition) => Nutrition) => void;
 type Picker = { meal: string; existing?: Entry };
@@ -20,7 +21,7 @@ export function useNutrition() {
   return { data, nutrition: data.nutrition, update, createFood, favourite };
 }
 
-export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () => void; onProfile: () => void; initialDay?: string }) {
+export function NutritionScreen({ onScan, onProfile, initialDay, initialMeal }: { onScan: () => void; onProfile: () => void; initialDay?: string; initialMeal?: string }) {
   const { data, nutrition, update, createFood, favourite } = useNutrition();
   const [recipeToLog,setRecipeToLog] = useState<Food>();
   const [section,setSection] = useState('Diary');
@@ -36,6 +37,8 @@ export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () 
   const [mealName,setMealName] = useState('');
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
+  const [expanded,setExpanded] = useState<string | null>(initialMeal ?? null);
+  const [entryOptions,setEntryOptions] = useState<string | null>(null);
   const colors = useColors();
   const entries = nutrition.entries.filter((item) => item.day === day);
   const categories = [...new Set([...meals,...nutrition.categories,...entries.map((item) => item.meal)])];
@@ -51,7 +54,7 @@ export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () 
     if (!canLog || !picker) return;
     const item = { ...picker.existing, ...snapshot(food,grams,picker.existing?.id), day, meal: picker.meal };
     update((old) => ({ ...old, entries: picker.existing ? old.entries.map((entry) => entry.id === item.id ? item : entry) : [...old.entries,item] }));
-    setPicker(null); setNotice(picker.existing ? 'Portion updated.' : 'Added ' + food.name + '.');
+    setExpanded(picker.meal); setPicker(null); setNotice(picker.existing ? 'Portion updated.' : 'Added ' + food.name + '.');
   }
   return <>
     <Spread><Title>Nutrition</Title><Button label="Scan meal" icon="scan-outline" onPress={onScan} /></Spread>
@@ -72,25 +75,31 @@ export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () 
         {!canLog ? <Notice text="Enter today’s date or a previous date in YYYY-MM-DD format." /> : <DailyNutrition entries={entries} profile={data.profile} nutrition={nutrition} />}
       </Panel>
       {!!notice && <Copy strong>{notice}</Copy>}
-      <Row><Button label="Meal options" icon="ellipsis-horizontal" kind="secondary" onPress={() => { setManage(true); setError(''); }} />
-        <Button label="Copy this day" kind="secondary" disabled={!entries.length || !canLog} onPress={() => { setCopyDate(dayKey()); setCopyMeal(''); }} /></Row>
+      <Spread><Heading>Meals</Heading><Button label="Meal options" icon="ellipsis-horizontal" kind="secondary" onPress={() => { setManage(true); setError(''); }} /></Spread>
+      <View>
       {categories.map((meal) => {
         const items = entries.filter((item) => item.meal === meal);
         const mealTotal = total(items);
-        return <Panel key={meal}>
-          <Spread><View style={{ flex:1, minWidth:0 }}><Heading>{meal}</Heading>
-            {!!items.length && <Copy>{tally('kcal',mealTotal.values.kcal)} kcal{mealTotal.missing.kcal ? ' · partial' : ''}</Copy>}</View>
-            <Button label={'Add to ' + meal} icon="add" kind="secondary" disabled={!canLog} onPress={() => setPicker({ meal })} /></Spread>
+        const detail = items.length ? items.length + (items.length === 1 ? ' item · ' : ' items · ') +
+          tally('kcal',mealTotal.values.kcal) + ' kcal' + (mealTotal.missing.kcal ? ' · partial' : '') : 'Empty';
+        return <View key={meal}>
+          <Disclosure label={meal} detail={detail} expanded={expanded === meal} onPress={() => { setExpanded(expanded === meal ? null : meal); setEntryOptions(null); }} />
+          {expanded === meal && <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
           {items.map((item) => <View key={item.id} style={{ gap:8,paddingVertical:8,borderTopWidth:1,borderTopColor:colors.line }}>
             <Spread><View style={{ flex:1 }}><Copy strong>{item.food.name}</Copy><Copy>{tally('protein',item.grams)} g · {tally('kcal',item.food.per100.kcal == null ? undefined : item.food.per100.kcal * item.grams/100)} kcal</Copy></View>
-              <Button label={'Edit ' + item.food.name} kind="secondary" onPress={() => setPicker({ meal,existing:item })} /></Spread>
-            <Row><Button label={'Move ' + item.food.name} kind="secondary" onPress={() => setMove(item)} />
-              <Button label={'Delete ' + item.food.name} kind="danger" onPress={() => setRemove(item)} /></Row>
+              <Button label={'Edit ' + item.food.name} kind="secondary" onPress={() => { setEntryOptions(null); setPicker({ meal,existing:item }); }} /></Spread>
+            <Disclosure label={'Options for ' + item.food.name} expanded={entryOptions === item.id} onPress={() => setEntryOptions(entryOptions === item.id ? null : item.id)} />
+            {entryOptions === item.id && <Row><Button label={'Move ' + item.food.name} kind="secondary" onPress={() => setMove(item)} />
+              <Button label={'Delete ' + item.food.name} kind="danger" onPress={() => setRemove(item)} /></Row>}
           </View>)}
+          <Row><Button label={'Add to ' + meal} icon="add" disabled={!canLog} onPress={() => setPicker({ meal })} /></Row>
           {!!items.length && <Row><Button label={'Copy ' + meal} kind="secondary" onPress={() => { setCopyDate(dayKey()); setCopyMeal(meal); }} />
             <Button label={'Save ' + meal + ' as favourite'} kind="secondary" onPress={() => { setMealName(meal); setSaveMeal(meal); }} /></Row>}
-        </Panel>;
+          </View>}
+        </View>;
       })}
+      </View>
+      {canLog && <SuggestedMeals day={day} categories={categories} onSaved={(meal) => { setExpanded(meal); setNotice("Added suggested food."); }} />}
       {!!nutrition.savedMeals.length && <Panel><Heading>Favourite meals</Heading>{nutrition.savedMeals.map((meal) => <Spread key={meal.id}>
         <Copy strong>{meal.name} · {meal.items.length} foods</Copy><Button label={'Log ' + meal.name} kind="secondary" disabled={!canLog} onPress={() => {
           update((old) => ({ ...old, entries:[...old.entries,...copyItems(meal.items,day, categories.includes(meal.name) ? meal.name : 'Additional snacks')] }));
@@ -98,14 +107,14 @@ export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () 
         }} /></Spread>)}</Panel>}
     </>}
     {picker && <Sheet title={picker.existing ? 'Edit diary entry' : 'Add to ' + picker.meal} onClose={() => { setPicker(null); setRecipeToLog(undefined); }}>
-      {recipeToLog && <Choices items={categories} value={picker.meal} onChange={(meal) => setPicker({ ...picker,meal })} />}
+      {recipeToLog && <Dropdown label="Meal" items={categories} value={picker.meal} onChange={(meal) => setPicker({ ...picker,meal })} />}
       <FoodPicker nutrition={nutrition} initialFood={picker.existing?.food ?? recipeToLog} initialGrams={picker.existing?.grams ?? recipeToLog?.servings[0]?.grams}
         onPick={(food,grams) => { saveEntry(food,grams); setRecipeToLog(undefined); }} onFavourite={favourite} onCreate={createFood} />
     </Sheet>}
     {move && <Sheet title={'Move ' + move.food.name} onClose={() => setMove(null)}>
-      <Choices items={categories} value={move.meal} onChange={(meal) => {
+      <Dropdown label="Move to meal" items={categories} value={move.meal} onChange={(meal) => {
         update((old) => ({ ...old, entries:old.entries.map((entry) => entry.id === move.id ? { ...entry,meal } : entry) }));
-        setNotice('Moved to ' + meal + '.'); setMove(null);
+        setNotice('Moved to ' + meal + '.'); setExpanded(meal); setMove(null);
       }} />
     </Sheet>}
     {remove && <Sheet title="Remove this entry?" onClose={() => setRemove(null)}><Copy>{remove.food.name} will be removed from this day.</Copy>
@@ -127,6 +136,7 @@ export function NutritionScreen({ onScan, onProfile, initialDay }: { onScan: () 
       }} />
     </Sheet>}
     {manage && <Sheet title="Custom meal categories" onClose={() => setManage(false)}>
+      <Button label="Copy this day" kind="secondary" disabled={!entries.length || !canLog} onPress={() => { setManage(false); setCopyDate(dayKey()); setCopyMeal(''); }} />
       <Copy>Add categories that match your schedule. Each can be used on any date.</Copy>
       <Row><Field label="New category" value={category} maxLength={40} onChangeText={setCategory} /></Row>
       <Notice text={error} /><Button label="Add category" disabled={!category.trim()} onPress={() => {

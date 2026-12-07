@@ -1,0 +1,64 @@
+# Phase 3 release report
+
+## Delivered
+
+- The food diary has expandable meal rows, with item counts and calorie totals visible while folded. The scanner, recipe logger and meal editor use a meal dropdown. Existing diary, barcode, recipe and training flows remain available.
+- Coach combines local training summaries and maintenance estimates with an authenticated conversational service. Its eleven read-only tools calculate figures from synced user data. Provider access is opt-in.
+- Next-set suggestions use multiple comparable sessions, completed sets, effort, the selected rep range and available recovery. Users can apply, edit or dismiss them. Maintenance estimates require 21 complete intake days and sufficient weigh-ins in a 28-day window. Estimates leave targets unchanged.
+- Added typed or transcribed workout review, regional food suggestions, manual recovery, advanced Progress views, JSON export, deletion confirmation, and an experimental browser pose camera.
+- A persisted outbox uses revision checks, idempotent receipts, retry backoff and a per-record three-way merge. Native logs use SQLite. Web can open the cached app shell after its first successful load. AI uploads are initiated online.
+- Added Android Health Connect and iOS HealthKit reader modules, read-only permission controls, source IDs and local reminders. Health sync is initiated in Settings and imports seven days. Imported activities retain sources. Step totals use the highest observed total and activity energy stays separate from manual cardio. Native entitlements are prepared.
+- Added a standalone research pipeline with classification, segmentation, portion estimation, inference, and comparison with provider outputs. It needs consented labeled images and a training run.
+
+## Backend and security
+
+The Supabase migration is `20261207130312_fitledger_coaching.sql` on project `srlojuidrtnatecpjtpv`. The deployed coach and deletion functions require JWTs. V3 remains compatible with the v2 revision stream. Coaching uses `gpt-4.1-mini` by default, and existing photo and voice functions use their configured vision and transcription models. The provider key belongs in Supabase Secrets. A missing key leaves manual features available.
+
+Supabase advisors reported leaked-password protection disabled, existing unused-index notices and intentionally service-only tables with RLS and no client policies. Dependency overrides address the six high-severity findings from the initial audit. The final advisory count is recorded in the verification section.
+
+## Prerequisites and limitations
+
+- A configured `OPENAI_API_KEY` is required to exercise live coaching, photo recognition and audio transcription.
+- Live Google sign-in, email delivery and account deletion require a consenting test identity. The browser auth suite intercepts test responses.
+- Native health or reminder behavior requires an installed and signed app plus supported hardware. Apple code signing and App Store publication are external.
+- The pose camera is experimental. It estimates joint movement on the device in a browser. Android and iOS builds link to the browser prototype.
+- The research module ships without trained weights or benchmark results. Workout parsing currently uses English exercise names and units, while the coach can answer in English or Tamil.
+
+## Guides
+
+[Architecture](ARCHITECTURE.md) · [Database schema](DATABASE_SCHEMA.md) · [Auth](AUTH_SETUP.md) · [Google OAuth](GOOGLE_OAUTH_SETUP.md) · [AI](AI_SETUP.md) · [Deployment and maintenance](DEPLOYMENT.md) · [Testing](TESTING.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) · [ML research](ML_PIPELINE.md)
+
+The frontend-design, Impeccable, UI/UX Pro Max and Web Design Guidelines skills informed the UI. Supabase MCP was used for schema, deployment and advisor checks. Expo and Context7 MCP connectors were unavailable. SDK configuration and builds use Expo CLI and official documentation.
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript and ESLint | Passed |
+| Node and PostgreSQL integration tests | 26 passed |
+| Deno coach integration | Passed with synthetic data and a fixture provider, including caller identity, consent and deterministic tool calls |
+| Existing responsive browser suite | Passed at 375, 390 and 1280 px, including existing workouts, GPS, +500 steps, typed scans, recipes and graphs |
+| Phase 3 browser suite | Passed against local and deployed bundles with fixture authentication and sync, including keyboard meal dropdowns, offline reconnect, workout logging, recovery, coach consent and JSON export |
+| Auth and deletion fixture tests | Email registration and reset, Google PKCE exchange, session restoration and account deletion flow passed with intercepted providers |
+| Pose camera | The on-device browser model loaded, processed a synthetic camera feed, and released camera tracks on stop. Human movement tests remain outstanding |
+| Model research | Python compilation, consented annotation preparation and comparison ran on synthetic fixtures. Training and model accuracy remain unmeasured |
+| Web and Android exports | Both passed. The web vision model code is a separate 138 KB bundle. The Android export is Hermes bytecode |
+| Native configuration | Expo introspection found seven Android health read permissions and the iOS HealthKit entitlement |
+| Production auth | Supabase Site URL and the exact four web and native sign-in and recovery redirects matched. Google returned its real account selection redirect. OAuth completion was verified only with a fixture |
+| Production backend | Four functions are active with JWT verification and reject anonymous requests. The OpenAI provider key is configured. A live signed-in AI run has not been verified |
+| Production dependency audit | Zero high or critical findings. 18 moderate advisories remain |
+
+The public web application is [FitLedger on Vercel](https://fitledger-ebon.vercel.app). The stable URL and production callback returned HTTP 200. The public site also reopened the signed-in app shell in a full offline reload using a fixture account. [Vercel release](https://vercel.com/gokulnishandh-gmailcoms-projects/fitledger/C2pJoRrsUHj8anL8LGto5yTftZjc)
+
+Expo is linked to [the FitLedger EAS project](https://expo.dev/accounts/goku_2005/projects/fitledger) in the default personal account. The project uses public Supabase values in its three build environments and an Expo-managed Android signing key.
+
+## Run locally
+
+```powershell
+npm.cmd ci
+npm.cmd run web
+```
+
+For a guest preview, use `$env:EXPO_PUBLIC_LOCAL_REVIEW='1'` and `npx.cmd expo start --web --localhost --port 8086`. Start Expo with the configured public Supabase environment values for real sign-in. Use [Deployment and maintenance](DEPLOYMENT.md) for native build profiles and production operations.
+
+The preview APK and the production AAB were submitted to the free EAS build queue. [Preview build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/ce5db76b-b82e-4a80-80c0-6c295674800e) · [Production build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/9e542f3a-6be2-4020-bd8a-c2409e908e22)

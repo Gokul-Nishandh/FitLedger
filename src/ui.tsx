@@ -82,6 +82,23 @@ export function Choices<T extends string>({ items, value, onChange }: { items: r
     <Text style={{ color: item === value ? c.ink : c.text, fontWeight: '600', fontSize: 13 }}>{item}</Text>
   </Pressable>)}</Row>;
 }
+export function Disclosure({ label, detail, expanded, onPress }: { label: string; detail?: string; expanded: boolean; onPress: () => void }) {
+  const c = useColors();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={detail} accessibilityState={{ expanded }} aria-expanded={expanded}
+    onPress={() => { tactile(); onPress(); }} style={({ pressed }) => ({
+      minHeight: 56, paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: c.line,
+      backgroundColor: expanded || pressed ? c.raised : c.bg, flexDirection: 'row', alignItems: 'center', gap: 12,
+    })}>
+    <View style={{ flex: 1, minWidth: 0 }}><Copy strong>{label}</Copy>{detail && <Copy>{detail}</Copy>}</View>
+    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} color={c.muted} size={17} />
+  </Pressable>;
+}
+export function Dropdown<T extends string>({ label, items, value, onChange }: { label: string; items: readonly T[]; value: T | ''; onChange: (value: T) => void }) {
+  const [open, setOpen] = useState(false);
+  return <View><Disclosure label={label} detail={value || 'Choose an option'} expanded={open} onPress={() => setOpen(!open)} />
+    {open && <Choices items={items} value={value} onChange={(item) => { onChange(item); setOpen(false); }} />}
+  </View>;
+}
 export function Meter({ value }: { value: number }) {
   const c = useColors();
   const percent = Math.max(0, Math.min(100, Math.round(value * 100)));
@@ -118,6 +135,7 @@ export function Notice({ text }: { text: string }) {
   return text ? <Text accessibilityLiveRegion="polite" style={{ color: c.danger, lineHeight: 21 }}>{text}</Text> : null;
 }
 export function useReducedMotion() {
+  const preferReduced = useLedger((state) => state.data.coaching.reduceMotion);
   const [reduced, setReduced] = useState<boolean | null>(null);
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -131,7 +149,7 @@ export function useReducedMotion() {
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => listener.remove();
   }, []);
-  return reduced;
+  return preferReduced || reduced;
 }
 export function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const reduced = useReducedMotion();

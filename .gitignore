@@ -10,3 +10,9 @@ dist/
 supabase/.temp/
 supabase/.branches/
 !supabase/.env.example
+
+# Optional food recognition workspace
+.venv/
+ml/__pycache__/
+*.torchscript
+*.pt

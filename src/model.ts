@@ -1,3 +1,4 @@
+import { emptyCoaching, type Coaching } from './coaching-data';
 import { z } from 'zod';
 import { emptyNutrition, type Nutrition } from './nutrition-model';
 
@@ -41,14 +42,14 @@ export type Cardio = { id: string; day: string; activity: typeof activities[numb
 export type Measurement = { id: string; day: string; weight: number; waist: number; chest: number; arm: number; thigh: number; fat: number };
 export type Photo = { id: string; day: string; path: string };
 export type Ledger = {
-  nutrition: Nutrition;
+  nutrition: Nutrition; coaching: Coaching;
   profile: Profile | null; custom: Exercise[]; favourites: string[]; templates: Template[];
   workouts: Workout[]; active: Workout | null; cardio: Cardio[]; cardioTemplates: Cardio[];
   measurements: Measurement[]; photos: Photo[];
   steps: Record<string, number>; water: { id: string; day: string; ml: number }[];
 };
 export const emptyLedger: Ledger = {
-  nutrition: emptyNutrition,
+  nutrition: emptyNutrition, coaching: emptyCoaching,
   profile: null, custom: [], favourites: [], templates: [], workouts: [], active: null,
   cardio: [], cardioTemplates: [], measurements: [], photos: [], steps: {}, water: [],
 };
