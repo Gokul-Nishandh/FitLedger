@@ -18,6 +18,7 @@ import { DailyNutrition } from './nutrition-analytics';
 import { Poster, posterImages } from './poster';
 import { clearTrackingCache, useDeviceTracking, useTracking } from './use-tracking';
 import { activitySteps } from './fitness-insights';
+import { TrainingFigures, trainingTotals } from './training-overview';
 import { dayKey, daysAgo, decimal, fromKg, records, weightUnit, weekdays } from './model';
 import { useLedger } from './store';
 import { Busy, Button, Columns, Copy, Heading, Icon, IconButton, Meter, Notice, Panel, Row, Screen, Spread, Title, tactile, useColors } from './ui';
@@ -31,6 +32,7 @@ type Tab = typeof tabs[number][0];
 type Page = Tab | 'Track' | 'Active' | 'Library' | 'History' | 'Cardio' | 'Daily' | 'Water' | 'Settings' | 'Profile' | 'Weight' | 'Coach' | 'Form';
 const parent = (page: Page): Page => ['Active', 'Library', 'History'].includes(page) ? 'Workout' : page === 'Profile' ? 'Settings' : page === 'Form' ? 'Workout' : page === 'Weight' ? 'Progress' : page === 'Scan' ? 'Nutrition' : 'Home';
 export default function FitLedger() {
+  const { width: viewportWidth } = useWindowDimensions();
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const [session, setSession] = useState<Session | null | undefined>(backend ? undefined : null);
   const [page, setPage] = useState<Page>('Home');
@@ -78,11 +80,19 @@ export default function FitLedger() {
     onSave={(profile) => { change((old) => ({ ...old, profile })); setPage('Home'); }} />;
   const selectedTab = page === 'Weight' ? 'Progress' : page === 'Active' || page === 'Library' || page === 'History' ? 'Workout' : tabs.some(([tab]) => tab === page) ? page : 'Home';
   return <Screen key={page} refresh={sync} motion={page !== 'Home'}
-    header={<Spread><Row>{!tabs.some(([tab]) => tab === page) && <IconButton label="Go back" icon="arrow-back" onPress={() => setPage(parent(page))} />}
-      <View style={{ backgroundColor: c.primary, borderTopRightRadius: 14, borderBottomLeftRadius: 14, width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }}><Icon name="flash" color={c.ink} size={21} /></View>
-      <Text style={{ color: c.text, fontFamily: fontReady ? 'FitDisplay' : undefined, fontSize: 28, fontWeight: fontReady ? undefined : '800' }}>FitLedger</Text>
-    </Row><Row><IconButton label={c.isDark ? 'Switch to light mode' : 'Switch to dark mode'} icon={c.isDark ? 'sunny-outline' : 'moon-outline'} onPress={() => setTheme(c.isDark ? 'Light' : 'Dark')} />
-      <IconButton label="Coach" icon="chatbubble-ellipses-outline" onPress={() => setPage("Coach")} /><IconButton label="Settings" icon="settings-outline" onPress={() => setPage('Settings')} /></Row></Spread>}
+    header={<Spread><View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:6}}>
+      {!tabs.some(([tab]) => tab === page) && <IconButton label="Go back" icon="arrow-back" onPress={() => setPage(parent(page))} />}
+      {viewportWidth >= (tabs.some(([tab]) => tab === page) ? 350 : 420) &&
+        <View style={{ backgroundColor: c.primary, borderTopRightRadius: 14, borderBottomLeftRadius: 14, width: 36, height: 36,
+          justifyContent: 'center', alignItems: 'center' }}><Icon name="flash" color={c.ink} size={21} /></View>}
+      <Text accessibilityLabel="FitLedger" numberOfLines={1} style={{ flexShrink:1, color: c.text,
+        fontFamily: fontReady ? 'FitDisplay' : undefined, fontSize: viewportWidth < 365 ? 23 : 28,
+        fontWeight: fontReady ? undefined : '800' }}>FitLedger</Text>
+    </View><View style={{flexDirection:'row',gap:viewportWidth < 420 ? 5 : 8}}>
+      <IconButton label={c.isDark ? 'Switch to light mode' : 'Switch to dark mode'} icon={c.isDark ? 'sunny-outline' : 'moon-outline'} onPress={() => setTheme(c.isDark ? 'Light' : 'Dark')} />
+      <IconButton label="Coach" icon="chatbubble-ellipses-outline" onPress={() => setPage('Coach')} />
+      <IconButton label="Settings" icon="settings-outline" onPress={() => setPage('Settings')} />
+    </View></Spread>}
     footer={<View accessibilityRole="tablist" style={{ flexDirection: 'row', width: '100%' }}>{tabs.map(([tab, icon]) => {
       const active = tab === selectedTab;
       return <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => { tactile(); if (tab === 'Nutrition') { setDiaryDay(undefined); setDiaryMeal(undefined); } setPage(tab); }}
@@ -138,6 +148,7 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
   const currentWeight = weights[0]?.weight ?? profile?.weight;
   const prs = records(data.workouts).slice(-3).reverse();
   const library = libraryOf(data);
+  const training = trainingTotals(data.active?.day === today ? [...todayWorkouts, data.active] : todayWorkouts, library);
   const quick: [string, ComponentProps<typeof Icon>['name'], Page][] = [
     ['Log cardio', 'flash-outline', 'Cardio'], ['Log weight', 'scale-outline', 'Weight'],
     ['Log steps', 'walk-outline', 'Daily'], ['Log water', 'water-outline', 'Water'],
@@ -151,6 +162,10 @@ function Dashboard({ navigate, guest }: { navigate: (page: Page) => void; guest:
     <Poster image="strength" title={data.active?.name ?? next?.name ?? 'Make today count.'}
       detail={data.active ? 'Continue your current session.' : next ? next.exercises.length + ' exercises scheduled' : todayWorkouts.length ? todayWorkouts.length + ' completed today' : 'Track your sets, reps, and rest as you train.'}
       icon="play" action={data.active ? 'Resume workout' : next ? 'Start planned workout' : 'Start workout'} onPress={openWorkout} />
+    <Panel>
+      <Spread><Heading>Training today</Heading><Button label="Workout dashboard" kind="secondary" onPress={() => navigate('Workout')} /></Spread>
+      <TrainingFigures items={[{label:'Exercises logged',value:training.exercises},{label:'Sets completed',value:training.sets},{label:'Total reps',value:training.reps}]} />
+    </Panel>
     <View style={{ flexDirection: wide ? 'row' : 'column', gap: 12, alignItems: wide ? 'center' : 'stretch', paddingBottom: 5 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={tracking ? 'Open GPS session' : 'Track outdoors'} onPress={() => { tactile(); navigate('Track'); }}
         style={({ pressed }) => ({ flex: wide ? 1 : undefined, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingVertical: 9, gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, opacity: pressed ? 0.7 : 1 })}>

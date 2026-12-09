@@ -62,4 +62,9 @@ npm.cmd run web
 
 For a guest preview, use `$env:EXPO_PUBLIC_LOCAL_REVIEW='1'` and `npx.cmd expo start --web --localhost --port 8086`. Start Expo with the configured public Supabase environment values for real sign-in. Use [Deployment and maintenance](DEPLOYMENT.md) for native build profiles and production operations.
 
-The preview APK and the production AAB were submitted to the free EAS build queue. [Preview build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/ce5db76b-b82e-4a80-80c0-6c295674800e) · [Production build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/9e542f3a-6be2-4020-bd8a-c2409e908e22)
+Phase 3 version 1.1.0 completed on EAS. [Install the signed 1.1.0 APK](https://expo.dev/artifacts/eas/Zt-c3--hbmbVfqWELsGo7mA7sggqlqJU05lE1YzEMik.apk) and [download the signed 1.1.0 AAB](https://expo.dev/artifacts/eas/H-dfm1BHOxV-DAjqfESOCsH4kA1soiHj40pwrZ_psZc.aab).
+
+
+## Workout dashboard update
+
+Version 1.1.1 adds a live workout dashboard that shows logged exercise rows, completed versus planned sets, total reps, and training volume. Set rows keep their own weight and reps. Exercise options change the planned set count. Workout history shows the saved set-by-set entries. Repeat last workout creates a fresh session with the last completed sets prefilled. The workout dashboard shows completed-set trends for seven or thirty days.

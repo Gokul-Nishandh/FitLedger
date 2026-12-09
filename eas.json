@@ -15,6 +15,7 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "autoIncrement": true,
       "environment": "production"
     },
     "development": {
