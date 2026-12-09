@@ -68,3 +68,7 @@ Phase 3 version 1.1.0 completed on EAS. [Install the signed 1.1.0 APK](https://e
 ## Workout dashboard update
 
 Version 1.1.1 adds a live workout dashboard that shows logged exercise rows, completed versus planned sets, total reps, and training volume. Set rows keep their own weight and reps. Exercise options change the planned set count. Workout history shows the saved set-by-set entries. Repeat last workout creates a fresh session with the last completed sets prefilled. The workout dashboard shows completed-set trends for seven or thirty days.
+
+The 1.1.1 web release is live on the production alias. The deployed browser test wrote and read back different per-set weights and reps with a fixture account. The full local browser suite passed at 375, 390 and 1280 px. TypeScript, ESLint, 26 tests, and web and Android exports passed. [Vercel production release](https://vercel.com/gokulnishandh-gmailcoms-projects/fitledger/DjQCRUFFtqGXuASMVS5BVMAPUenF)
+
+The signed 1.1.1 Android builds were submitted to Expo. [Review the 1.1.1 APK build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/cbac11c9-0e09-4601-b9c8-b13c0323a541) and [production AAB build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/6aebc7a1-bf13-4cad-8db2-00e988fe15c6).
