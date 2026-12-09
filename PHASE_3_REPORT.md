@@ -72,3 +72,13 @@ Version 1.1.1 adds a live workout dashboard that shows logged exercise rows, com
 The 1.1.1 web release is live on the production alias. The deployed browser test wrote and read back different per-set weights and reps with a fixture account. The full local browser suite passed at 375, 390 and 1280 px. TypeScript, ESLint, 26 tests, and web and Android exports passed. [Vercel production release](https://vercel.com/gokulnishandh-gmailcoms-projects/fitledger/DjQCRUFFtqGXuASMVS5BVMAPUenF)
 
 The signed 1.1.1 Android builds were submitted to Expo. [Review the 1.1.1 APK build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/cbac11c9-0e09-4601-b9c8-b13c0323a541) and [production AAB build](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/6aebc7a1-bf13-4cad-8db2-00e988fe15c6).
+
+## Form Camera recordings
+
+Version 1.1.2 adds silent exercise clips with estimated rep counts for squats, push-ups, and bicep curls. Choose the front or rear camera, start the preview, and tap **Record set**. The counter resets for the recording. Stop to review, then save or discard. Supported browsers burn the rep count into the video. Saved clips retain their count, date, exercise and duration and can be played, exported or deleted on the device where they were saved.
+
+Android opens the production camera screen inside the app with camera permission. The browser and Android app keep separate on-device libraries. A connection is needed for the initial camera interface and model download. The camera uses pose estimation in the browser or Android System WebView. No exercise frames are sent to Supabase or the AI provider.
+
+Browser checks verified recording, local save and reload, playback, export and deletion on a synthetic feed. Rep-count tests covered full squat, push-up and curl cycles. Physical-device camera behavior requires an Android test. [Production release](https://vercel.com/gokulnishandh-gmailcoms-projects/fitledger/DPonyKE4JF1RcWaJTS5iEus6gP2r)
+
+[Expo build for the signed 1.1.2 camera APK](https://expo.dev/accounts/goku_2005/projects/fitledger/builds/33241949-71db-4763-aea0-23932869bf72)

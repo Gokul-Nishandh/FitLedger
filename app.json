@@ -2,7 +2,7 @@
   "expo": {
     "name": "FitLedger",
     "slug": "fitledger",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "scheme": "repfuel",
     "userInterfaceStyle": "automatic",
     "orientation": "portrait",
@@ -56,7 +56,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow FitLedger to read food barcodes.",
+          "cameraPermission": "Allow FitLedger to scan barcodes and record exercise videos.",
           "recordAudioAndroid": false
         }
       ],

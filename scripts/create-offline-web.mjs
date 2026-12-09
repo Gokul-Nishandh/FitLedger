@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate' && ['/', '/index.html'].includes(url.pathname)) {
+  if (request.mode === 'navigate' && ['/', '/index.html', '/form-camera', '/form-camera/'].includes(url.pathname)) {
     event.respondWith(fetch(request).catch(() => caches.open(key).then(cache => cache.match(index))));
   } else if (assets.has(url.pathname)) {
     event.respondWith(caches.open(key).then(cache => cache.match(url.pathname)).then(response => response || fetch(request)));

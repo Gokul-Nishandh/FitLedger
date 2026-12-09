@@ -2,8 +2,8 @@ import { cancelReminders } from './reminders';
 import { Coach } from './coach-screen';
 import { QuickWorkout } from './workout-assist';
 import FormAnalysis from './form-analysis';
-import { useEffect, useState, type ComponentProps } from 'react';
-import { AppState, BackHandler, Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { AppState, BackHandler, Image, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { type Session } from '@supabase/supabase-js';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
@@ -35,7 +35,15 @@ export default function FitLedger() {
   const { width: viewportWidth } = useWindowDimensions();
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const [session, setSession] = useState<Session | null | undefined>(backend ? undefined : null);
-  const [page, setPage] = useState<Page>('Home');
+  const [page, goToPage] = useState<Page>('Home');
+  const cameraPending = useRef(false);
+  const onCameraDraft = useCallback((value: boolean) => { cameraPending.current = value; }, []);
+  const setPage = useCallback((next: Page) => {
+    if (Platform.OS === 'web' && cameraPending.current && next !== 'Form' &&
+        !window.confirm('Leave the form camera and discard the unsaved recording?')) return;
+    goToPage(next);
+  },[]);
+  const closeCamera = useCallback(() => goToPage('Workout'),[]);
   const [diaryDay,setDiaryDay] = useState<string>();
   const [diaryMeal,setDiaryMeal] = useState<string>();
   const [quick,setQuick] = useState(false);
@@ -59,12 +67,12 @@ export default function FitLedger() {
   }, [guest, load, uid, sessionKnown]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (page === 'Home') return false;
+      if (page === 'Home' || (page === 'Form' && Platform.OS !== 'web')) return false;
       setPage(parent(page));
       return true;
     });
     return () => subscription.remove();
-  }, [page]);
+  }, [page, setPage]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change',(state) => { if (state === 'active') void sync(); });
     const online = () => { void sync(); };
@@ -78,6 +86,7 @@ export default function FitLedger() {
   if ((!guest && !data.profile && page === 'Home' && !error) || page === 'Profile') return <ProfileForm initial={data.profile}
     onBack={guest || data.profile ? () => setPage('Settings') : undefined}
     onSave={(profile) => { change((old) => ({ ...old, profile })); setPage('Home'); }} />;
+  if (page === 'Form' && Platform.OS !== 'web') return <FormAnalysis onClose={closeCamera} />;
   const selectedTab = page === 'Weight' ? 'Progress' : page === 'Active' || page === 'Library' || page === 'History' ? 'Workout' : tabs.some(([tab]) => tab === page) ? page : 'Home';
   return <Screen key={page} refresh={sync} motion={page !== 'Home'}
     header={<Spread><View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:6}}>
@@ -106,7 +115,7 @@ export default function FitLedger() {
     {page === 'Home' && <Dashboard navigate={setPage} guest={guest} />}
     {page === 'Workout' && <><Workouts navigate={setPage} /><Row><Button label="Quick workout log" kind="secondary" icon="mic-outline" onPress={() => setQuick(true)} /><Button label="Form camera" kind="secondary" icon="videocam-outline" onPress={() => setPage('Form')} /></Row></>}
     {page === 'Coach' && <Coach onSettings={() => setPage('Settings')} />}
-    {page === 'Form' && <FormAnalysis />}
+    {page === 'Form' && <FormAnalysis onUnsavedChange={onCameraDraft} />}
     {quick && <QuickWorkout onClose={() => setQuick(false)} onActive={() => { setQuick(false);setPage('Active'); }} />}
     {page === 'Active' && <WorkoutEditor onClose={() => setPage('Workout')} />}
     {page === 'History' && <History />}

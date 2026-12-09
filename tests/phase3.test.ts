@@ -101,6 +101,20 @@ test('pose tracking ignores unreliable joints and truncated movements', () => {
   assert.equal(state.phase,'calibrate');
   assert.equal(state.reps.length,1);
 });
+test('automatic rep counting completes full movements for all three supported exercises', () => {
+  for (const exercise of ['Squat','Push-up','Bicep curl'] as const) {
+    let state = emptyForm;
+    let clock = 0;
+    for (let repetition = 0; repetition < 3; repetition++) {
+      for (const angle of [175,175,168,135,92,55,50,50,75,105,145,167,175,175,175]) {
+        state = formFrame(state,angle,clock+=110,exercise);
+      }
+    }
+    assert.equal(state.reps.length,3,exercise);
+    assert.ok(state.reps.every((entry) => entry.range >= 75 && entry.seconds >= 0.6));
+  }
+});
+
 test('coach only accepts allowlisted tools, computes numerical values and preserves unknown nutrients', () => {
   const data=ledger(),today=daysAgo(0),food=catalog[0];
   data.coaching={...emptyCoaching};
