@@ -1,0 +1,8 @@
+{
+  "size": 224,
+  "batch_size": 16,
+  "epochs": 12,
+  "learning_rate": 0.001,
+  "seed": 42,
+  "pretrained_backbone": false
+}

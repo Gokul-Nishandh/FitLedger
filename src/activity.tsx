@@ -1,14 +1,22 @@
+import { ImportedActivity, IntakeProgress, ProgressSummary, StrengthProgress, progressSections } from './progress-advanced';
+import { Recovery } from './coach-screen';
+import { activitySteps, summary } from './fitness-insights';
+import { shareReport } from './share-report';
 import { useState } from 'react';
 import { Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useQuery } from '@tanstack/react-query';
 import { backend } from './backend';
+import { PhoneSteps } from './outdoor';
+import { useTracking } from './use-tracking';
+import { MetricsChart } from './metrics-chart';
+import { workoutStats } from './model';
 import { local } from './local';
 import { activities, cardioCalories, dayKey, daysAgo, decimal, fromKg, measurementSchema, rollingWeights, toKg, validDay, weightUnit, type Cardio, type Measurement, type Photo } from './model';
 import { message, useLedger } from './store';
-import { Button, Choices, Columns, Copy, Field, Heading, Label, Meter, Notice, Panel, Row, Spread, Title, Trend, Value } from './ui';
-import { id } from './workouts';
+import { Dropdown, Button, Choices, Columns, Copy, Field, Heading, Label, Meter, Notice, Panel, Row, Spread, Title, Trend, Value } from './ui';
+import { id, libraryOf } from './workouts';
 
 function numeric(value: string) { return /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : value.trim() === '' ? 0 : NaN; }
 export function CardioScreen() {
@@ -55,7 +63,7 @@ export function CardioScreen() {
       }} /></Spread>)}
     </Panel>
     <Panel><Heading>Cardio history</Heading>{!data.cardio.length && <Copy>No cardio logged yet.</Copy>}
-      {data.cardio.slice().sort((a, b) => b.day.localeCompare(a.day)).map((item) => <Copy key={item.id}>{item.day} · {item.activity} · {item.minutes} min{item.distance ? ' · ' + item.distance + ' km' : ''}{item.pace ? ' · ' + decimal(item.pace) + ' min/km' : ''}{item.kcal ? ' · ~' + item.kcal + ' kcal' : ''}</Copy>)}
+      {data.cardio.slice().sort((a, b) => b.day.localeCompare(a.day)).map((item) => <Copy key={item.id}>{item.day} · {item.activity}{item.source === 'gps' ? ' (GPS)' : ''} · {decimal(item.minutes)} min{item.distance ? ' · ' + item.distance.toFixed(2) + ' km' : ''}{item.pace ? ' · ' + decimal(item.pace) + ' min/km' : ''}{item.steps !== undefined ? ' · ' + item.steps.toLocaleString() + ' steps' : ''}{item.kcal ? ' · ~' + item.kcal + ' kcal' : ''}</Copy>)}
     </Panel>
   </>;
 }
@@ -67,6 +75,8 @@ export function Daily({ waterOnly = false }: { waterOnly?: boolean }) {
   const [range, setRange] = useState('7 days');
   const [error, setError] = useState('');
   const today = dayKey();
+  const deviceTotal = useTracking((state) => state.steps[today] ?? 0);
+  const todaySteps = Math.max(activitySteps(data,today) ?? 0,deviceTotal);
   const waterTotal = data.water.filter((entry) => entry.day === today).reduce((sum, entry) => sum + entry.ml, 0);
   const goal = data.profile?.steps ?? 8000;
   const waterGoal = data.profile?.water ?? 2000;
@@ -78,8 +88,12 @@ export function Daily({ waterOnly = false }: { waterOnly?: boolean }) {
   };
   return <>
     <Title>{waterOnly ? 'Water intake' : 'Daily activity'}</Title>
+    {!waterOnly && <PhoneSteps onUse={(count) => { setDay(today); setSteps(String(Math.max(count, activitySteps(data,today) ?? 0))); }} />}
     <Columns>
-      {!waterOnly && <Panel fill><Heading>Steps</Heading><Value>{(data.steps[today] ?? 0).toLocaleString()}</Value><Copy>Daily goal {goal.toLocaleString()}</Copy><Meter value={(data.steps[today] ?? 0) / goal} />
+      {!waterOnly && <Panel fill><Heading>Steps</Heading><Value>{todaySteps.toLocaleString()}</Value><Copy>Daily goal {goal.toLocaleString()}</Copy><Meter value={todaySteps / goal} />
+        <Row>{[500,1000].map((amount) => <Button key={amount} label={'+'+amount+' steps'} kind="secondary" onPress={() => {
+          change((old) => ({...old,steps:{...old.steps,[today]:Math.min(200000,Math.max(activitySteps(old,today) ?? 0,deviceTotal)+amount)}}));
+        }} />)}</Row>
         <Row><Field label="Date (YYYY-MM-DD)" value={day} onChangeText={(text) => { setDay(text); setSteps(''); }} maxLength={10} />
           <Field label="Total daily steps" value={steps} onChangeText={setSteps} keyboardType="number-pad" maxLength={6} /></Row>
         <Button label="Save steps" onPress={() => {
@@ -117,6 +131,10 @@ export function Progress({ logInitially = false }: { logInitially?: boolean }) {
   const { data, change, scope } = useLedger();
   const [editing, setEditing] = useState(logInitially);
   const [range, setRange] = useState('30 days');
+  const [section,setSection] = useState<typeof progressSections[number]>(logInitially ? 'Body weight' : 'Overview');
+  const [customStart,setCustomStart] = useState(daysAgo(29));
+  const [customEnd,setCustomEnd] = useState(dayKey());
+  const [metric,setMetric] = useState('Waist');
   const [day, setDay] = useState(dayKey());
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -124,12 +142,22 @@ export function Progress({ logInitially = false }: { logInitially?: boolean }) {
   const [selected, setSelected] = useState<string[]>([]);
   const profile = data.profile;
   const imperial = profile?.units === 'Imperial';
-  const period = data.measurements.filter((item) => item.day >= daysAgo(range === '7 days' ? 6 : 29)).sort((a, b) => b.day.localeCompare(a.day));
-  const weights = rollingWeights(data.measurements);
+  const customValid = validDay(customStart) && validDay(customEnd) && customStart <= customEnd && customEnd <= dayKey();
+  const customSpan = customValid ? Math.round((Date.parse(customEnd)-Date.parse(customStart))/86400000)+1 : 0;
+  const span = range === 'Today' ? 1 : range === '7 days' ? 7 : range === '90 days' ? 90 : range === 'Custom' && customSpan >= 1 && customSpan <= 366 ? customSpan : 30;
+  const endDay = range === 'Custom' && customSpan >= 1 && customSpan <= 366 ? customEnd : dayKey();
+  const dates = Array.from({length:span},(_,index) => daysAgo(span-1-index,new Date(endDay+'T12:00:00')));
+  const body = section === 'Overview' || section === 'Body weight';
+  const period = data.measurements.filter((item) => item.day >= dates[0] && item.day <= endDay).sort((a, b) => b.day.localeCompare(a.day));
+  const weights = rollingWeights(data.measurements.filter((item) => item.day <= endDay));
   const latest = [...data.measurements].sort((a, b) => b.day.localeCompare(a.day)).find((entry) => entry.weight)?.weight ?? profile?.weight;
   const unit = weightUnit(profile);
   const measureUnit = imperial ? 'in' : 'cm';
   const fieldsList = [['weight', 'Weight (' + unit + ')'], ['waist', 'Waist (' + measureUnit + ')'], ['chest', 'Chest (' + measureUnit + ')'], ['arm', 'Arm (' + measureUnit + ')'], ['thigh', 'Thigh (' + measureUnit + ')'], ['fat', 'Body fat (%)']];
+  const measurementKey = ({ Waist:'waist',Chest:'chest',Arm:'arm',Thigh:'thigh','Body fat':'fat' } as const)[metric as 'Waist'|'Chest'|'Arm'|'Thigh'|'Body fat'];
+  const dateSeries = (getValue: (date:string) => number | null) => dates.map((date) => ({label:date.slice(5),value:getValue(date)}));
+  const library = libraryOf(data);
+  const sessions = data.workouts.filter((item) => item.finishedAt && item.day >= dates[0] && item.day <= endDay);
   async function upload() {
     if (!scope) return;
     setBusy(true); setError('');
@@ -165,8 +193,19 @@ export function Progress({ logInitially = false }: { logInitially?: boolean }) {
     setEditing(true);
   };
   return <>
-    <Spread><Title>Progress</Title><Button label="Log measurements" icon="add" onPress={() => setEditing(true)} /></Spread>
-    <Choices items={['7 days', '30 days']} value={range} onChange={setRange} />
+    <Spread><Title>Progress</Title><Button label="Log measurements" icon="add" onPress={() => { setSection("Body weight"); setEditing(true); }} /></Spread>
+    <Dropdown label="Progress view" items={progressSections} value={section} onChange={setSection} />
+    <Choices items={['Today', '7 days', '30 days', '90 days', 'Custom']} value={range} onChange={setRange} />
+    {range === "Custom" && <><Row><Field label="From (YYYY-MM-DD)" value={customStart} maxLength={10} onChangeText={setCustomStart} /><Field label="Through (YYYY-MM-DD)" value={customEnd} maxLength={10} onChangeText={setCustomEnd} /></Row>
+      {(customSpan < 1 || customSpan > 366) && <Notice text="Choose dates through today with a range of up to 366 days. Showing the last 30 days." />}</>}
+    {section === "Overview" && <><ProgressSummary data={data} library={library} dates={dates} /><Row><Button label="Export period summary" kind="secondary" onPress={() => {
+      const report = summary(data,library,dates[0],endDay);
+      void shareReport("fitledger-summary-"+endDay+".json",{from:dates[0],through:endDay,workouts:report.sessions.length,workingSets:report.workingSets,volumeKg:report.volume,muscles:report.muscle,nutrition:report.intake,foodDiaryDays:report.loggedDays,cardioMinutes:report.cardioMinutes,weightReadings:report.weighIns,recovery:report.recovery}).catch((error) => setError(message(error)));
+    }} /></Row></>}
+    {section === "Strength" && <StrengthProgress data={data} library={library} dates={dates} />}
+    {section === "Nutrition" && <IntakeProgress data={data} dates={dates} />}
+    {section === "Recovery" && <Recovery start={dates[0]} end={endDay} library={library} />}
+    {body && <>
     <Columns><Panel fill><Label>Current weight</Label><Value>{latest ? decimal(fromKg(latest, profile)) + ' ' + unit : '—'}</Value><Copy>{profile ? 'Target ' + decimal(fromKg(profile.targetWeight, profile)) + ' ' + unit : 'Set your starting and target weight in Profile.'}</Copy></Panel>
       <Panel fill><Label>Change from starting weight</Label><Value>{latest && profile ? decimal(fromKg(latest - profile.weight, profile)) + ' ' + unit : '—'}</Value><Copy>{profile ? 'Start ' + decimal(fromKg(profile.weight, profile)) + ' ' + unit : 'Starting weight unavailable'}</Copy></Panel></Columns>
     {editing && <Panel><Heading>Log measurements</Heading><Row><Field label="Date (YYYY-MM-DD)" value={day} onChangeText={setDay} maxLength={10} /></Row>
@@ -182,15 +221,41 @@ export function Progress({ logInitially = false }: { logInitially?: boolean }) {
         setError(''); setFields({}); setEditing(false);
       }} /><Button kind="secondary" label="Cancel" onPress={() => { setEditing(false); setError(''); setFields({}); setDay(dayKey()); }} /></Row>
     </Panel>}
+    </>}
     <Notice text={error} />
-    <Panel><Heading>Weight trend</Heading><Copy>7-day rolling average · {unit}</Copy><Trend values={weights.filter((item) => item.day >= daysAgo(range === '7 days' ? 6 : 29)).map((item) => fromKg(item.value, profile))} label="7-day rolling weight average" /></Panel>
-    <Panel><Heading>Measurement log</Heading>{!period.length && <Copy>No measurements in this period.</Copy>}
+    {body && <Columns><Panel fill><Heading>Weight trend</Heading>
+      <MetricsChart title="7-day rolling average" unit={unit} data={weights.filter((item) => item.day >= dates[0]).map((item) => ({label:item.day.slice(5),value:fromKg(item.value,profile)}))} target={profile ? fromKg(profile.targetWeight,profile) : undefined} />
+      <MetricsChart title="Scale readings" unit={unit} data={[...period].reverse().filter((item) => item.weight > 0).map((item) => ({label:item.day.slice(5),value:fromKg(item.weight,profile)}))} />
+    </Panel><Panel fill><Heading>Body measurements</Heading>
+      <Choices items={['Waist','Chest','Arm','Thigh','Body fat']} value={metric} onChange={setMetric} />
+      <MetricsChart title={metric} unit={measurementKey === 'fat' ? '%' : measureUnit} data={[...period].reverse().filter((item) => item[measurementKey] > 0).map((item) => ({
+        label:item.day.slice(5),value:measurementKey !== 'fat' && imperial ? item[measurementKey]/2.54 : item[measurementKey],
+      }))} />
+    </Panel></Columns>}
+    {(section === "Overview" || section === "Cardio" || section === "Activity") && <Columns><Panel fill><Heading>Movement</Heading>
+      <MetricsChart title="Daily steps" unit="steps" target={profile?.steps} data={dateSeries((date) => activitySteps(data,date))} />
+      <MetricsChart title="Cardio minutes" unit="min" data={dateSeries((date) => {
+        const logs = data.cardio.filter((entry) => entry.day === date);
+        return logs.length ? logs.reduce((sum,entry) => sum+entry.minutes,0) : null;
+      })} />
+    </Panel><Panel fill><Heading>Training load</Heading>
+      <MetricsChart title="Volume per training day" unit={unit} data={dateSeries((date) => {
+        const workouts = sessions.filter((item) => item.day === date);
+        return workouts.length ? fromKg(workouts.reduce((sum,item) => sum+workoutStats(item,library).volume,0),profile) : null;
+      })} />
+      <MetricsChart title="Water logged" unit="mL" target={profile?.water} data={dateSeries((date) => {
+        const logs = data.water.filter((entry) => entry.day === date);
+        return logs.length ? logs.reduce((sum,entry) => sum+entry.ml,0) : null;
+      })} />
+    </Panel></Columns>}
+    {["Cardio","Activity","Body weight"].includes(section) && <ImportedActivity data={data} dates={dates} section={section} />}
+    {body && <Panel><Heading>Measurement log</Heading>{!period.length && <Copy>No measurements in this period.</Copy>}
       {period.map((entry) => <Spread key={entry.id}><Copy>{entry.day} · {fieldsList.filter(([key]) => Number(entry[key as keyof Measurement]) > 0).map(([key]) => {
         const value = Number(entry[key as keyof Measurement]);
         return key === 'weight' ? decimal(fromKg(value, profile)) + ' ' + unit : key === 'fat' ? decimal(value) + '% body fat' : key + ' ' + decimal(imperial ? value / 2.54 : value) + ' ' + measureUnit;
       }).join(' · ')}</Copy><Button label="Edit" kind="secondary" onPress={() => load(entry)} /></Spread>)}
-    </Panel>
-    <Panel><Spread><Heading>Private progress photos</Heading><Button label={busy ? 'Saving…' : 'Add photo'} icon="image-outline" disabled={busy} onPress={() => void upload()} /></Spread>
+    </Panel>}
+    {body && <Panel><Spread><Heading>Private progress photos</Heading><Button label={busy ? 'Saving…' : 'Add photo'} icon="image-outline" disabled={busy} onPress={() => void upload()} /></Spread>
       <Copy>{data.photos.length ? 'Select up to two photos to compare.' : 'Your photo timeline is empty.'}</Copy>
       <Row>{data.photos.map((photo, index) => <Button key={photo.id} label={photo.day + ' · ' + (index + 1)} kind={selected.includes(photo.id) ? 'primary' : 'secondary'} onPress={() =>
         setSelected(selected.includes(photo.id) ? selected.filter((item) => item !== photo.id) : [...selected.slice(-1), photo.id])} />)}</Row>
@@ -198,6 +263,6 @@ export function Progress({ logInitially = false }: { logInitially?: boolean }) {
         const photo = data.photos.find((item) => item.id === photoId);
         return photo && <ProgressImage key={photoId} photo={photo} scope={scope} />;
       })}</Columns>
-    </Panel>
+    </Panel>}
   </>;
 }

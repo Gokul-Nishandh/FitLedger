@@ -6,7 +6,7 @@ import { secureSession } from './session-storage';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-export const backend = url && key ? createClient(url, key, {
+export const backend = url && key && !(__DEV__ && process.env.EXPO_PUBLIC_LOCAL_REVIEW === '1') ? createClient(url, key, {
   auth: {
     storage: Platform.OS === 'web' ? undefined : secureSession,
     autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: 'pkce', lock: processLock,

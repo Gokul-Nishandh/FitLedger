@@ -1,4 +1,6 @@
+import { emptyCoaching, type Coaching } from './coaching-data';
 import { z } from 'zod';
+import { emptyNutrition, type Nutrition } from './nutrition-model';
 
 export const goals = ['Fat loss', 'Muscle gain', 'Body recomposition', 'Maintenance'];
 export const splits = ['Push Pull Legs', 'Upper Lower', 'Full Body', 'Bro Split', 'Custom'];
@@ -28,23 +30,26 @@ export type Exercise = {
   load: 'single' | 'pair' | 'per side';
 };
 export type Template = { id: string; name: string; split: string; days: number[]; exercises: string[] };
-export type SetEntry = { id: string; weight: string; reps: string; seconds: string; effort: string; effortScale: 'RPE' | 'RIR'; kind: string; done: boolean };
+export type SetEntry = { id: string; weight: string; reps: string; seconds: string; effort: string; effortScale: 'RPE' | 'RIR'; kind: string; done: boolean; measuredSeconds?: number };
 export type WorkoutExercise = { id: string; exerciseId: string; notes: string; group: string; sets: SetEntry[] };
 export type Workout = {
   id: string; name: string; templateId?: string; startedAt: number; day: string;
   finishedAt?: number; pausedAt?: number; pausedMs: number; notes: string; exercises: WorkoutExercise[];
   restUntil?: number; restSeconds?: number; restAlerts?: boolean;
+  runningSet?: { id: string; workoutSecond: number; counted?: boolean };
 };
-export type Cardio = { id: string; day: string; activity: typeof activities[number]; minutes: number; speed: number; incline: number; distance: number; pace: number; heart: number; resistance: number; intensity: string; kcal: number };
+export type Cardio = { id: string; day: string; activity: typeof activities[number]; minutes: number; speed: number; incline: number; distance: number; pace: number; heart: number; resistance: number; intensity: string; kcal: number; source?: 'gps'; steps?: number };
 export type Measurement = { id: string; day: string; weight: number; waist: number; chest: number; arm: number; thigh: number; fat: number };
 export type Photo = { id: string; day: string; path: string };
 export type Ledger = {
+  nutrition: Nutrition; coaching: Coaching;
   profile: Profile | null; custom: Exercise[]; favourites: string[]; templates: Template[];
   workouts: Workout[]; active: Workout | null; cardio: Cardio[]; cardioTemplates: Cardio[];
   measurements: Measurement[]; photos: Photo[];
   steps: Record<string, number>; water: { id: string; day: string; ml: number }[];
 };
 export const emptyLedger: Ledger = {
+  nutrition: emptyNutrition, coaching: emptyCoaching,
   profile: null, custom: [], favourites: [], templates: [], workouts: [], active: null,
   cardio: [], cardioTemplates: [], measurements: [], photos: [], steps: {}, water: [],
 };

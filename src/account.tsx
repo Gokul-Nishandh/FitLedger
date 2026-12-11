@@ -1,26 +1,32 @@
+import { ExtraSettings } from './extra-settings';
+import { shareReport } from './share-report';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import * as WebBrowser from 'expo-web-browser';
 import { z } from 'zod';
 import { backend, callbackUrl } from './backend';
-import { defaults, estimateEnergy, goals, profileSchema, splits, type Profile } from './model';
+import { dayKey, defaults, estimateEnergy, goals, profileSchema, splits, type Profile } from './model';
 import { message, useLedger } from './store';
-import { Button, Choices, Copy, Field, Heading, IconButton, Notice, Panel, Row, Screen, Spread, Title, useColors } from './ui';
+import { Poster } from './poster';
+import { Button, Choices, Copy, Disclosure, Field, Heading, IconButton, Notice, Panel, Row, Screen, Spread, Title, useColors } from './ui';
 
-const modes = ['Sign in', 'Register', 'Forgot password', 'Resend verification'] as const;
+type AuthMode = 'Sign in' | 'Register' | 'Forgot password' | 'Resend verification';
 export function Auth({ reset = false }: { reset?: boolean }) {
-  const [mode, setMode] = useState<typeof modes[number]>('Sign in');
+  const [mode, setMode] = useState<AuthMode>('Sign in');
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const colors = useColors();
+  const wide = useWindowDimensions().width >= 780;
   const setTheme = useLedger((state) => state.setTheme);
   const { control, handleSubmit } = useForm({ defaultValues: { email: '', password: '' } });
   const hasPassword = reset || mode === 'Sign in' || mode === 'Register';
+  const primaryMode = mode === 'Sign in' || mode === 'Register';
+  const selectMode = (value: AuthMode) => { setMode(value); setStatus(''); setError(''); };
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setStatus('');
@@ -41,17 +47,17 @@ export function Auth({ reset = false }: { reset?: boolean }) {
     if (reset) router.replace('/');
     else if (mode !== 'Sign in') setStatus('Check your inbox for the next step.');
   }));
-  return <Screen><View style={{ width: '100%', maxWidth: 490, alignSelf: 'center', gap: 16 }}>
-    <Spread><Title>{reset ? 'Set a new password' : 'FitLedger'}</Title>
+  return <Screen motion><View style={{ flexDirection: wide && !reset ? 'row' : 'column', width: '100%', alignItems: 'stretch', gap: 22 }}>
+    {!reset && wide && <View style={{ flex: 1, justifyContent: 'center' }}>
+      <Poster image="strength" title="Make the work count." detail="Your workouts, outdoor sessions and progress." compact={!wide} />
+    </View>}
+    <View style={{ width: wide && !reset ? '46%' : '100%', maxWidth: 510, alignSelf: 'center', gap: 16 }}>
+    <Spread><Title>{reset ? 'Set a new password' : primaryMode ? 'FitLedger' : mode === 'Forgot password' ? 'Reset your password' : 'Verify your email'}</Title>
       <IconButton label={colors.isDark ? 'Switch to light mode' : 'Switch to dark mode'} icon={colors.isDark ? 'sunny-outline' : 'moon-outline'} onPress={() => setTheme(colors.isDark ? 'Light' : 'Dark')} />
     </Spread>
-    <Panel>
-      {!reset && <Choices items={modes} value={mode} onChange={(value) => { setMode(value); setStatus(''); setError(''); }} />}
-      {!reset && <Row><Controller control={control} name="email" render={({ field }) => <Field label="Email" value={field.value} onChangeText={field.onChange} autoCapitalize="none" keyboardType="email-address" autoComplete="email" spellCheck={false} />} /></Row>}
-      {hasPassword && <Row><Controller control={control} name="password" render={({ field }) => <Field label="Password" value={field.value} onChangeText={field.onChange} secureTextEntry={!visible} autoComplete={reset || mode === 'Register' ? 'new-password' : 'current-password'} autoCapitalize="none" maxLength={128} />} /><Button label={visible ? 'Hide' : 'Show'} kind="secondary" onPress={() => setVisible(!visible)} /></Row>}
-      <Notice text={error} />{!!status && <Copy>{status}</Copy>}
-      <Button label={busy ? 'Working…' : reset ? 'Update password' : mode} onPress={submit} disabled={busy} />
-      {!reset && <Button label="Continue with Google" icon="logo-google" kind="secondary" disabled={busy} onPress={() => void run(async () => {
+    {!reset && primaryMode && <Copy>Your training, all in one place.</Copy>}
+    {!reset && primaryMode && <Choices items={['Sign in', 'Register']} value={mode} onChange={selectMode} />}
+    {!reset && primaryMode && <Button label="Continue with Google" icon="logo-google" kind="secondary" disabled={busy} onPress={() => void run(async () => {
         if (!backend) return;
         const redirectTo = callbackUrl();
         const { data, error: oauthError } = await backend.auth.signInWithOAuth({
@@ -65,9 +71,18 @@ export function Auth({ reset = false }: { reset?: boolean }) {
             router.replace({ pathname: '/auth/callback', params: Object.fromEntries(url.searchParams) });
           } else setStatus('Google sign-in was cancelled.');
         }
-      })} />}
+    })} />}
+    <Panel>
+      {!reset && <Row><Controller control={control} name="email" render={({ field }) => <Field label="Email" value={field.value} onChangeText={field.onChange} autoCapitalize="none" keyboardType="email-address" autoComplete="email" spellCheck={false} />} /></Row>}
+      {hasPassword && <Row><Controller control={control} name="password" render={({ field }) => <Field label="Password" value={field.value} onChangeText={field.onChange} secureTextEntry={!visible} autoComplete={reset || mode === 'Register' ? 'new-password' : 'current-password'} autoCapitalize="none" maxLength={128} />} /><Button label={visible ? 'Hide password' : 'Show password'} kind="secondary" onPress={() => setVisible(!visible)} /></Row>}
+      <Notice text={error} />{!!status && <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontSize: 14 }}>{status}</Text>}
+      <Button label={busy ? 'Working…' : reset ? 'Update password' : mode === 'Forgot password' ? 'Send reset link' : mode === 'Resend verification' ? 'Resend email' : mode} onPress={submit} disabled={busy} />
     </Panel>
-  </View></Screen>;
+    {!reset && <Row>{(primaryMode ? ['Forgot password', 'Resend verification'] as const : ['Sign in'] as const).map((item) =>
+      <Pressable key={item} accessibilityRole="button" onPress={() => selectMode(item)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+        <Text style={{ color: colors.accent, fontWeight: '700' }}>{item === 'Sign in' && !primaryMode ? 'Back to sign in' : item}</Text>
+      </Pressable>)}</Row>}
+  </View></View></Screen>;
 }
 
 export function ProfileForm({ initial, onSave, onBack }: { initial?: Profile | null; onSave: (profile: Profile) => void; onBack?: () => void }) {
@@ -125,37 +140,43 @@ export function ProfileForm({ initial, onSave, onBack }: { initial?: Profile | n
   </Screen>;
 }
 
-export function Settings({ guest, onProfile, onSignOut }: { guest: boolean; onProfile: () => void; onSignOut: () => void }) {
-  const { theme, setTheme, data, conflict, restoreCloud } = useLedger();
+export function Settings({ guest, onProfile, onSignOut }: { guest: boolean; onProfile: () => void; onSignOut: (deleted?:boolean) => Promise<void> }) {
+  const { theme, setTheme, data, conflict, restoreCloud, keepLocal } = useLedger();
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [exported, setExported] = useState(false);
-  const [replace, setReplace] = useState(false);
+  const [replace, setReplace] = useState<'cloud'|'local'|null>(null);
+  const [danger,setDanger] = useState(false);
   return <>
     <Title>Settings</Title>
     <Panel><Heading>Appearance</Heading><Choices items={['Dark', 'Light', 'System'] as const} value={theme} onChange={setTheme} /></Panel>
     <Panel><Heading>Profile</Heading><Copy>{data.profile?.name ?? 'Local preview'} · {data.profile?.units ?? 'Metric'}</Copy><Row><Button label="Edit profile" onPress={onProfile} /></Row></Panel>
+    <ExtraSettings />
     <Panel><Heading>{guest ? 'Local preview' : 'Account'}</Heading>
       <Copy>{guest ? 'Entries are stored on this device or browser.' : 'Entries sync to your FitLedger account.'}</Copy>
-      <Row><Button label={exported ? 'Hide export' : 'Show data export'} kind="secondary" onPress={() => setExported(!exported)} />
-        {!guest && <Button label="Sign out" kind="secondary" onPress={onSignOut} />}</Row>
+      <Row><Button label="Download data export" icon="download-outline" kind="secondary" onPress={() => {
+        void shareReport('fitledger-data-'+dayKey()+'.json',data).catch((reason) => setError(message(reason)));
+      }} /><Button label={exported ? 'Hide export' : 'Show data export'} kind="secondary" onPress={() => setExported(!exported)} />
+        {!guest && <Button label="Sign out" kind="secondary" onPress={() => { setError(""); void onSignOut().catch((reason) => setError(message(reason))); }} />}</Row>
       {exported && <Row><Field label="Export JSON" multiline editable={false} value={JSON.stringify(data, null, 2)} /></Row>}
       {conflict && <>
-        <Copy>Another device saved a newer ledger. Export this device’s data before replacing its unsynced entries.</Copy>
-        <Button label={replace ? 'Confirm replacing local entries' : 'Restore cloud ledger'} kind={replace ? 'danger' : 'secondary'} onPress={() => {
-          if (replace) { setReplace(false); void restoreCloud(); }
-          else setReplace(true);
-        }} />
-        {replace && <Button label="Keep local entries" kind="secondary" onPress={() => setReplace(false)} />}
+        <Copy>Another device changed the same entries. Download a copy before resolving the conflict.</Copy>
+        {replace ? <Row><Button label={replace === 'cloud' ? 'Confirm replacing local entries' : 'Confirm keeping local changes'} kind="danger" onPress={() => {
+          if (replace === 'cloud') void restoreCloud(); else void keepLocal();
+          setReplace(null);
+        }} /><Button label="Cancel" kind="secondary" onPress={() => setReplace(null)} /></Row> :
+          <Row><Button label="Restore cloud ledger" kind="secondary" onPress={() => setReplace('cloud')} />
+            <Button label="Keep local changes" kind="secondary" onPress={() => setReplace('local')} /></Row>}
       </>}
-      {!guest && <><Copy>Type DELETE to permanently remove your account and fitness records.</Copy><Row><Field label="Account deletion confirmation" value={confirm} onChangeText={setConfirm} autoCapitalize="characters" /></Row>
+      {!guest && <Disclosure label="Delete account" expanded={danger} onPress={() => { setDanger(!danger); setConfirm(''); }} />}
+      {danger && !guest && <><Copy>Type DELETE to permanently remove your account and fitness records.</Copy><Row><Field label="Account deletion confirmation" value={confirm} onChangeText={setConfirm} autoCapitalize="characters" /></Row>
         <Button label="Delete account" kind="danger" disabled={confirm !== 'DELETE' || busy} onPress={() => {
           setBusy(true); setError('');
           void backend?.functions.invoke('delete-account', { body: { confirm } }).then(({ error: failure }) => {
-            if (failure) throw failure; onSignOut();
+            if (failure) throw failure; return onSignOut(true);
           }).catch((reason) => setError(message(reason))).finally(() => setBusy(false));
-        }} /><Notice text={error} /></>}
+        }} /></>}<Notice text={error} />
     </Panel>
   </>;
 }

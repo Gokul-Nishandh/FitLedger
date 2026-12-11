@@ -18,9 +18,9 @@ function Clip({ exercise, source }: { exercise: Exercise; source: number }) {
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   return <>
-    <View accessible accessibilityRole="image" accessibilityLabel={'Illustrated ' + exercise.name + ' movement preview'} style={{ width:'100%', height:230, backgroundColor:'#161d18', borderRadius:12, overflow:'hidden' }}>
-      <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="contain" nativeControls={false} />
-      {(!started || status === 'error') && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor:'#161d18' }]}>
+    <View accessible accessibilityRole="image" accessibilityLabel={'Illustrated ' + exercise.name + ' movement preview'} style={{ width:'100%', maxWidth:608, alignSelf:'center', aspectRatio:1.6, backgroundColor:'#171b0d', borderTopRightRadius:24, borderBottomLeftRadius:24, overflow:'hidden' }}>
+      <VideoView style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%' }]} player={player} contentFit="contain" nativeControls={false} />
+      {(!started || status === 'error') && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor:'#171b0d' }]}>
         <SvgXml xml={frameSvg(guide.movement, exercise.name, exercise.muscle, 0, guide.variant, exercise.equipment)} width="100%" height="100%" />
       </View>}
     </View>
@@ -34,7 +34,7 @@ function Clip({ exercise, source }: { exercise: Exercise; source: number }) {
     </Row>
     {status === 'error' && <Copy>Video could not load. The starting pose and form cue remain available.</Copy>}
     <View style={{ flexDirection:'row', alignItems:'center', gap:8 }}>
-      <View style={{ width:10,height:10,borderRadius:3,backgroundColor:colors.lime,borderWidth:1,borderColor:colors.line }} /><Copy>Lime shows the main region trained.</Copy>
+      <View style={{ width:10,height:10,borderRadius:3,backgroundColor:'#eaff35',borderWidth:1,borderColor:colors.line }} /><Copy>Electric yellow highlights the main region trained.</Copy>
     </View>
   </>;
 }

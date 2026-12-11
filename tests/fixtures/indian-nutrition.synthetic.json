@@ -1,0 +1,8 @@
+{
+  "dataset": "synthetic",
+  "cases": [
+    {"id":"idli-sambar","photo":null,"expected":[{"foodId":"idli","grams":120},{"foodId":"sambar","grams":90}],"predicted":[{"foodId":"idli","grams":105},{"foodId":"sambar","grams":105}],"latencyMs":null,"completed":true,"corrected":true},
+    {"id":"rice-and-egg","photo":null,"expected":[{"foodId":"rice","grams":180},{"foodId":"egg","grams":50}],"predicted":[{"foodId":"rice","grams":200},{"foodId":"lentils","grams":40}],"latencyMs":null,"completed":true,"corrected":true},
+    {"id":"curd-rice-and-poriyal","photo":null,"expected":[{"foodId":"curd-rice","grams":175},{"foodId":"poriyal","grams":85}],"predicted":[],"latencyMs":null,"completed":false,"corrected":null}
+  ]
+}

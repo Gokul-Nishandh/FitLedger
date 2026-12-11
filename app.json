@@ -1,1 +1,110 @@
-{"expo":{"name":"FitLedger","slug":"fitledger","version":"1.0.0","scheme":"repfuel","userInterfaceStyle":"automatic","orientation":"portrait","android":{"package":"com.fitledger.app"},"ios":{"bundleIdentifier":"com.fitledger.app"},"web":{"output":"single","bundler":"metro"},"plugins":["expo-router","expo-secure-store",["expo-image-picker",{"photosPermission":"Allow FitLedger to select private progress photos.","cameraPermission":false,"microphonePermission":false}]]}}
+{
+  "expo": {
+    "name": "FitLedger",
+    "slug": "fitledger",
+    "version": "1.1.3",
+    "icon": "./assets/fitledger-stride.png",
+    "scheme": "repfuel",
+    "userInterfaceStyle": "automatic",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.fitledger.app",
+      "versionCode": 4,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/fitledger-stride-adaptive.png",
+        "backgroundColor": "#141512"
+      },
+      "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.fitledger.app"
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "favicon": "./assets/fitledger-stride.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow FitLedger to measure distance and pace during an outdoor workout."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Allow FitLedger to count steps while you use the app."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow FitLedger to select private meal and progress photos.",
+          "cameraPermission": "Allow FitLedger to photograph meals.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow FitLedger to scan barcodes and record exercise videos.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow FitLedger to record spoken meal descriptions.",
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-notifications",
+        { "icon": "./assets/fitledger-stride-notification.png", "color": "#EAFF35" }
+      ],
+      "./scripts/with-android-camera.cjs",
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36
+          }
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "background": false,
+          "NSHealthShareUsageDescription": "Allow FitLedger to read only the fitness categories you select.",
+          "NSHealthUpdateUsageDescription": false
+        }
+      ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "b78a66e1-bed2-4fd0-94c9-cb436c7b1cde"
+      }
+    },
+    "owner": "goku_2005"
+  }
+}

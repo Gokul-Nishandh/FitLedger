@@ -1,0 +1,5 @@
+# Python 3.11 virtual environment. Install an appropriate CPU/CUDA PyTorch wheel for your machine.
+numpy>=1.26,<3
+opencv-python-headless>=4.10,<5
+torch>=2.6,<3
+torchvision>=0.21,<1

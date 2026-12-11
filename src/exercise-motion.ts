@@ -162,6 +162,18 @@ const circle = (point: Point, radius: number, color: string) =>
   `<circle cx="${point[0]}" cy="${point[1]}" r="${radius}" fill="${color}"/>`;
 const blend = (from: Point, to: Point, t: number): Point => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
 const move = ([x,y]: Point, dx: number, dy: number): Point => [x + dx,y + dy];
+const coord = (point: Point) => point.map((value) => value.toFixed(2)).join(' ');
+
+function segment(start: Point, end: Point, proximal: number, distal: number, material: string) {
+  const dx = end[0] - start[0], dy = end[1] - start[1];
+  const length = Math.hypot(dx, dy) || 1;
+  const edge = (origin: Point, width: number) => move(origin, -dy * width / length, dx * width / length);
+  const top = edge(start, proximal), bottom = edge(start, -proximal);
+  const near = edge(end, distal), far = edge(end, -distal);
+  const shoulder = edge(blend(start, end, 0.43), proximal * 1.14);
+  const shadow = edge(blend(start, end, 0.48), -proximal * 1.02);
+  return `<path d="M ${coord(top)} Q ${coord(shoulder)} ${coord(near)} Q ${coord(move(end, dx * .07, dy * .07))} ${coord(far)} Q ${coord(shadow)} ${coord(bottom)} Q ${coord(move(start, -dx * .11, -dy * .11))} ${coord(top)}Z" fill="${material}"/>`;
+}
 
 const supports: Record<NonNullable<Demo['prop']>, string> = {
   bench: '<path d="M100 121L188 121 M116 126V177 M174 126V177" />',
@@ -190,27 +202,38 @@ export function frameSvg(movement: Movement, exercise: string, focus: string, ph
   const oppositeHand = front ? mirror(hand) : move(hand,-10,-3);
   const farKnee = front ? mirror(knee) : balanced ? blend(poses[index + 1][5], poses[index][5], t) : move(knee,9,-2);
   const farFoot = front ? mirror(foot) : balanced ? blend(poses[index + 1][6], poses[index][6], t) : move(foot,12,-2);
-  const light = '#dbebdb', shade = '#718575', lime = '#c8f572';
-  const highlighted = (names: string[]) => names.includes(focus) ? lime : light;
-  const body = highlighted(['Chest','Back','Core','Full body']);
-  const upper = highlighted(['Shoulders','Biceps','Triceps','Full body']);
-  const leg = highlighted(['Quadriceps','Hamstrings','Glutes','Full body']);
-  const forearm = highlighted(['Forearms']);
+  const light = 'url(#athlete)', shadow = 'url(#far)', targetMaterial = 'url(#focus)';
+  const highlighted = (names: string[]) => names.includes(focus) ? targetMaterial : light;
   const freeWeight = equipment === 'Barbell' || equipment === 'Dumbbell';
   const grip = equipment === 'Barbell' && !/plate pinch/i.test(exercise) ? 19 : 10;
   const cable = equipment === 'Cable' || equipment === 'Band';
-  const footLine = focus === 'Calves' ? lime : light;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
-  <rect width="320" height="200" fill="#161d18"/>
-  <path d="M26 179H293" stroke="#3b493d" stroke-width="1"/>
-  <g fill="none" stroke="#465c4b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${prop ? supports[prop] : ''}</g>
-  ${cable ? line(hand,[257,exercise.includes('Pushdown') ? 38 : 95],'#607764',1.5) : ''}
-  ${line(hip,farKnee,shade,12)}${line(farKnee,farFoot,shade,9)}
-  ${line(shoulder,oppositeArm,shade,9)}${line(oppositeArm,oppositeHand,shade,7)}
-  ${line(shoulder,hip,body,19)}${line(hip,knee,leg,13)}${line(knee,foot,footLine,9)}
-  ${line(foot,move(foot,movement === 'tibialis' ? 14 : -12,movement === 'tibialis' ? 5 : 2),light,7)}
-  ${line(shoulder,elbow,upper,10)}${line(elbow,hand,forearm,8)}${line(shoulder,head,light,8)}
-  ${circle(head,10,light)}${circle(elbow,4,upper)}${circle(knee,5,leg)}
-  ${freeWeight ? line(move(hand,-grip,0),move(hand,grip,0),'#9fae9f',4) + circle(move(hand,-grip,0),5,'#627664') + circle(move(hand,grip,0),5,'#627664') : ''}
+  const shoe = move(foot, movement === 'tibialis' ? 13 : -11, movement === 'tibialis' ? 5 : 2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 320 200">
+  <defs>
+    <radialGradient id="studio" cx="48%" cy="41%" r="72%"><stop stop-color="#454a24"/><stop offset="1" stop-color="#171b0d"/></radialGradient>
+    <linearGradient id="athlete" x1="0%" y1="0%" x2="95%" y2="70%"><stop stop-color="#f7f9e8"/><stop offset=".48" stop-color="#c9ccab"/><stop offset="1" stop-color="#7e8859"/></linearGradient>
+    <linearGradient id="far"><stop stop-color="#a1a980"/><stop offset="1" stop-color="#5d6843"/></linearGradient>
+    <linearGradient id="focus"><stop stop-color="#f5ffa0"/><stop offset=".46" stop-color="#eaff35"/><stop offset="1" stop-color="#a6bb16"/></linearGradient>
+  </defs>
+  <rect width="320" height="200" fill="url(#studio)"/>
+  <ellipse cx="159" cy="178" rx="128" ry="15" fill="#111508" fill-opacity=".55"/>
+  <path d="M24 179H296 M71 179L30 199 M122 179L106 199 M203 179L222 199 M252 179L299 199" fill="none" stroke="#78814d" opacity=".33" stroke-width=".7"/>
+  <path d="M22 40V22h18 M280 22h18v18 M22 152v14h18 M280 166h18v-14" fill="none" stroke="#bdca74" opacity=".51" stroke-width=".9"/>
+  <g fill="none" stroke="#8f9b62" stroke-width="3.3" opacity=".83" stroke-linecap="round" stroke-linejoin="round">${prop ? supports[prop] : ''}</g>
+  ${cable ? line(hand,[257,exercise.includes('Pushdown') ? 38 : 95],'#a6b272',1.5) : ''}
+  ${segment(hip,farKnee,7,4.3,shadow)}${segment(farKnee,farFoot,4.4,2.5,shadow)}
+  ${segment(shoulder,oppositeArm,5.7,3,shadow)}${segment(oppositeArm,oppositeHand,3.3,2.1,shadow)}
+  ${segment(shoulder,hip,11.5,8.3,highlighted(['Chest','Back','Core','Full body']))}
+  ${segment(hip,knee,8.4,5.3,highlighted(['Quadriceps','Hamstrings','Glutes','Full body']))}
+  ${segment(knee,foot,4.9,2.6,highlighted(['Calves']))}
+  ${segment(foot,shoe,3.7,2.9,'#d4dbaf')}
+  ${segment(shoulder,elbow,5.9,3.8,highlighted(['Shoulders','Biceps','Triceps','Full body']))}
+  ${segment(elbow,hand,3.9,2.8,highlighted(['Forearms']))}
+  ${segment(shoulder,head,4,3.2,light)}
+  <ellipse cx="${head[0]}" cy="${head[1]}" rx="8.4" ry="10.2" fill="url(#athlete)"/>
+  ${circle(hand,2.9,'#edfad0')}
+  ${freeWeight ? line(move(hand,-grip,0),move(hand,grip,0),'#dcdfbd',3) + circle(move(hand,-grip,0),5,'#52613a') + circle(move(hand,grip,0),5,'#52613a') : ''}
+  <rect x="24" y="187" width="272" height="2" rx="1" fill="#758452" opacity=".44"/>
+  <rect x="24" y="187" width="${Math.max(2, phase * 272)}" height="2" rx="1" fill="#eaff35"/>
   </svg>`;
 }
