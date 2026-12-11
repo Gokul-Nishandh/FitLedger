@@ -7,7 +7,6 @@ import { useLedger } from './store';
 import { activityMetrics, clockText, type OutdoorMode } from './tracking-math';
 import { clearOutdoor, outdoorSeconds, pauseOutdoor, setStepTracking, startOutdoor, useTracking } from './use-tracking';
 import { Button, Copy, Heading, Icon, Label, Notice, Panel, Row, Sheet, Spread, Title, Value, tactile, useColors } from './ui';
-import { id } from './workouts';
 
 const modes = [['Running', 'walk-outline'], ['Cycling', 'bicycle-outline'], ['Outdoor walking', 'footsteps-outline']] as const;
 
@@ -31,7 +30,7 @@ export function PhoneSteps({ onUse }: { onUse: (total: number) => void }) {
 }
 
 export function Outdoor({ onManual, onDaily }: { onManual: () => void; onDaily: () => void }) {
-  const { draft, gpsError, signal, enabled } = useTracking();
+  const { draft, gpsError, signal, enabled, lastFixAt, sensorReady, stepError } = useTracking();
   const data = useLedger((state) => state.data);
   const change = useLedger((state) => state.change);
   const [mode, setMode] = useState<OutdoorMode>('Running');
@@ -47,20 +46,27 @@ export function Outdoor({ onManual, onDaily }: { onManual: () => void; onDaily: 
   }, [active]);
   const seconds = draft ? outdoorSeconds(draft, time) : 0;
   const metrics = activityMetrics(draft?.metres ?? 0, seconds);
+  const lostSignal = lastFixAt !== null && time - lastFixAt > 15000;
+  const hasDistance = !!draft && draft.metres >= 5 && seconds >= 1;
+  const signalLabel = !active ? 'Paused' : lostSignal ? 'GPS signal weak' : signal === 'ready' ? 'GPS connected' : 'Finding GPS…';
   const history = data.cardio.filter((entry) => entry.source === 'gps').slice(0, 6);
   function save() {
-    if (!draft || useTracking.getState().draft !== draft || draft.started != null || seconds < 1 || draft.metres < 5) return;
-    const minutes = seconds / 60;
+    const current = useTracking.getState().draft;
+    if (!current || current.id !== draft?.id || current.metres < 5) return;
+    const duration = outdoorSeconds(current);
+    if (duration < 1) return;
+    const minutes = duration / 60;
+    const measured = activityMetrics(current.metres,duration);
     const startingWeight = [...data.measurements].sort((a,b) => b.day.localeCompare(a.day)).find((item) => item.weight)?.weight ?? data.profile?.weight ?? 0;
     const record: Cardio = {
-      id: id(), day: draft.day, activity: draft.mode, minutes, speed: metrics.speed, distance: metrics.distance, pace: metrics.pace,
+      id: current.id, day: current.day, activity: current.mode, minutes, speed: measured.speed, distance: measured.distance, pace: measured.pace,
       incline: 0, heart: 0, resistance: 0, intensity: 'Moderate', source: 'gps',
-      kcal: cardioCalories(draft.mode, 'Moderate', minutes, startingWeight, metrics.speed),
-      steps: draft.stepSensor ? draft.steps : undefined,
+      kcal: cardioCalories(current.mode, 'Moderate', minutes, startingWeight, measured.speed),
+      steps:current.stepSensor ? current.steps : undefined,
     };
-    change((old) => ({ ...old, cardio: [record, ...old.cardio] }));
+    change((old) => old.cardio.some((item) => item.id === record.id) ? old : ({ ...old, cardio: [record, ...old.cardio] }));
     clearOutdoor();
-    setSaved(draft.mode + ' saved.');
+    setSaved(current.mode + ' saved.');
   }
 
   return <>
@@ -73,7 +79,7 @@ export function Outdoor({ onManual, onDaily }: { onManual: () => void; onDaily: 
       <Icon name={icon} color={mode === value ? c.ink : c.accent} /><Text style={{ color:mode === value ? c.ink : c.text, fontSize:12, fontWeight:'700' }}>{value}</Text>
     </Pressable>)}</View>}
     {draft ? <Panel>
-      <Spread><Heading>{draft.mode}</Heading><Label>{active ? signal === 'ready' ? 'GPS connected' : 'Finding GPS…' : 'Paused'}</Label></Spread>
+      <Spread><Heading>{draft.mode}</Heading><View accessibilityLiveRegion="polite"><Label>{signalLabel}</Label></View></Spread>
       <Text style={{ color:c.text, fontFamily:'FitDisplay', fontVariant:['tabular-nums'], fontSize:66, lineHeight:68 }}>{clockText(seconds)}</Text>
       <View style={{ flexDirection:'row', flexWrap:'wrap', columnGap:24, rowGap:10 }}>
         <View><Label>Distance</Label><Value>{metrics.distance.toFixed(2)} km</Value></View>
@@ -81,10 +87,13 @@ export function Outdoor({ onManual, onDaily }: { onManual: () => void; onDaily: 
         {draft.mode !== 'Cycling' && <View><Label>Session steps</Label><Value>{draft.stepSensor ? draft.steps.toLocaleString() : '—'}</Value></View>}
       </View>
       <Notice text={gpsError} />
+      {active && !gpsError && (lostSignal || signal === 'searching') && <Copy>Wait for a clear GPS fix outdoors. Distance updates once the signal is accurate.</Copy>}
+      {active && draft.mode !== 'Cycling' && enabled && <Notice text={stepError} />}
+      {active && !stepError && draft.mode !== 'Cycling' && enabled && !sensorReady && <Copy>Connecting to the phone’s step sensor…</Copy>}
       {!active && !gpsError && <Copy>Resume to continue using GPS. FitLedger pauses recording when the app leaves the foreground.</Copy>}
       <Row>
         <Button label={active ? 'Pause tracking' : 'Resume tracking'} icon={active ? 'pause' : 'play'} onPress={() => { setTime(Date.now()); if (active) pauseOutdoor(); else startOutdoor(); }} />
-        {!active && <Button label="Save activity" kind="secondary" disabled={draft.metres < 5 || seconds < 1} onPress={save} />}
+        {(!active || hasDistance) && <Button label={active ? 'Finish and save' : 'Save activity'} kind="secondary" disabled={!hasDistance} onPress={save} />}
         {!active && <Button label="Discard activity" kind="danger" onPress={() => setDiscard(true)} />}
       </Row>
     </Panel> : <>

@@ -12,9 +12,12 @@ export function groundDistance(a: LocationFix, b: LocationFix) {
   return 12742000 * Math.asin(Math.sqrt(Math.max(0, Math.min(h, 1))));
 }
 
+export function usableFix(fix: LocationFix): fix is LocationFix & { accuracy:number } {
+  return [fix.latitude, fix.longitude, fix.timestamp].every(Number.isFinite) && Math.abs(fix.latitude) <= 90 &&
+    Math.abs(fix.longitude) <= 180 && fix.accuracy !== null && Number.isFinite(fix.accuracy) && fix.accuracy >= 0 && fix.accuracy <= 35;
+}
 export function keepFix(track: Track, fix: LocationFix, mode: OutdoorMode): Track {
-  if (![fix.latitude, fix.longitude, fix.timestamp].every(Number.isFinite) || Math.abs(fix.latitude) > 90 || Math.abs(fix.longitude) > 180 ||
-    fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy < 0 || fix.accuracy > 35) return track;
+  if (!usableFix(fix)) return track;
   const prior = track.anchor;
   if (!prior) return { ...track, anchor: fix };
   const seconds = (fix.timestamp - prior.timestamp) / 1000;

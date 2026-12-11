@@ -72,7 +72,9 @@ try {
   await button('Add exercise').click();
   await button('Save template').click();
   await button('Start').click();
-  await field('Load (kg)').fill('20');
+  await field('Load (kg)').fill('17.5');
+  await button('+ 2.5 kg').click();
+  assert.equal(await field('Load (kg)').inputValue(), '20');
   await button('Start set timer').click();
   for (let index = 0; index < 8; index++) await button('+1 rep').click();
   assert.equal(await field('Reps').inputValue(), '8');
@@ -108,6 +110,18 @@ try {
   await page.getByText('0 of 2 sets complete',{exact:true}).waitFor();
   assert.deepEqual(await field('Load (kg)').evaluateAll((items) => items.map((item) => item.value)),['20','22.5']);
   assert.deepEqual(await field('Reps').evaluateAll((items) => items.map((item) => item.value)),['8','6']);
+  await button('Discard workout').click();
+  await button('Discard session').click();
+
+  await button('Start empty workout').click();
+  await button('Add exercise').click();
+  await field('Search exercises').fill('Air Squat');
+  await page.getByRole('dialog').getByRole('button',{name:'Add exercise',exact:true}).click();
+  await field('Reps').fill('5');
+  await button('Count with camera').click();
+  await page.getByRole('heading',{name:'Squat',exact:true}).waitFor();
+  await button('Go back').click();
+  assert.equal(await field('Reps').inputValue(),'5');
   await button('Discard workout').click();
   await button('Discard session').click();
 
@@ -157,6 +171,15 @@ try {
   await button('Pause tracking').click();
   await button('Save activity').click();
   await page.getByText('Cycling saved.', { exact: true }).waitFor();
+  await button('Outdoor walking').click();
+  await page.context().setGeolocation({ latitude: 12.97298, longitude: 77.5947, accuracy: 4 });
+  await button('Start GPS tracking').click();
+  await page.getByText('GPS connected', { exact: true }).waitFor();
+  await page.waitForTimeout(3000);
+  await page.context().setGeolocation({ latitude: 12.97306, longitude: 77.5947, accuracy: 4 });
+  await page.getByText('0.01 km', { exact: true }).waitFor();
+  await button('Finish and save').click();
+  await page.getByText('Outdoor walking saved.', { exact: true }).waitFor();
   await page.reload();
   await button('Track outdoors').click();
   await page.getByText('Recent GPS sessions', { exact: true }).waitFor();

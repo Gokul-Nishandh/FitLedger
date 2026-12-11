@@ -6,7 +6,7 @@ import { catalog } from '../src/food-catalog';
 import { exercises } from '../src/exercises';
 import { emptyCoaching, type HealthRecord } from '../src/coaching-data';
 import { mergeLedger } from '../src/ledger-merge';
-import { emptyForm, formFrame, jointAngle } from '../src/pose-model';
+import { emptyForm, formFeedback, formFrame, jointAngle, pushupAlignment } from '../src/pose-model';
 import { parseWorkout } from '../src/voice-workout';
 import { metrics } from '../supabase/functions/fitness-coach/metrics';
 import { uuid } from '../src/uuid';
@@ -113,6 +113,25 @@ test('automatic rep counting completes full movements for all three supported ex
     assert.equal(state.reps.length,3,exercise);
     assert.ok(state.reps.every((entry) => entry.range >= 75 && entry.seconds >= 0.6));
   }
+});
+
+test('form cues explain a shallow squat and a bent push-up without adding reps', () => {
+  let squat = emptyForm;
+  let timestamp = 0;
+  for (const angle of [170,170,145,124,122,121,122,144,164,171,172,172]) {
+    squat = formFrame(squat,angle,timestamp += 120,'Squat');
+  }
+  assert.equal(squat.reps.length,0);
+  assert.match(formFeedback(squat,'Squat',null),/sitting a little deeper/);
+
+  const points = Array.from({length:33},() => ({x:0,y:0,visibility:0.2}));
+  points[11] = {x:0.25,y:0.35,visibility:0.95};
+  points[23] = {x:0.5,y:0.5,visibility:0.95};
+  points[27] = {x:0.75,y:0.35,visibility:0.95};
+  const pushup = formFrame(emptyForm,165,100,'Push-up');
+  assert.match(formFeedback(pushup,'Push-up',pushupAlignment(points,1)),/shoulders, hips, and heels/);
+  points[27].visibility = 0.2;
+  assert.equal(pushupAlignment(points,1),null);
 });
 
 test('coach only accepts allowlisted tools, computes numerical values and preserves unknown nutrients', () => {

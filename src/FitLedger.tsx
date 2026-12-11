@@ -22,7 +22,7 @@ import { TrainingFigures, trainingTotals } from './training-overview';
 import { dayKey, daysAgo, decimal, fromKg, records, weightUnit, weekdays } from './model';
 import { useLedger } from './store';
 import { Busy, Button, Columns, Copy, Heading, Icon, IconButton, Meter, Notice, Panel, Row, Screen, Spread, Title, tactile, useColors } from './ui';
-import { History, Library, WorkoutEditor, Workouts, libraryOf, startWorkout } from './workouts';
+import { History, Library, WorkoutEditor, Workouts, libraryOf, startWorkout, type CameraSetTarget } from './workouts';
 
 const tabs = [
   ['Home', 'home-outline'], ['Workout', 'barbell-outline'], ['Scan', 'scan-outline'],
@@ -36,6 +36,7 @@ export default function FitLedger() {
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const [session, setSession] = useState<Session | null | undefined>(backend ? undefined : null);
   const [page, goToPage] = useState<Page>('Home');
+  const [cameraSet, setCameraSet] = useState<CameraSetTarget | null>(null);
   const cameraPending = useRef(false);
   const onCameraDraft = useCallback((value: boolean) => { cameraPending.current = value; }, []);
   const setPage = useCallback((next: Page) => {
@@ -43,7 +44,24 @@ export default function FitLedger() {
         !window.confirm('Leave the form camera and discard the unsaved recording?')) return;
     goToPage(next);
   },[]);
-  const closeCamera = useCallback(() => goToPage('Workout'),[]);
+  const closeCamera = useCallback(() => goToPage(cameraSet ? 'Active' : 'Workout'),[cameraSet]);
+  function useCameraReps(reps:number) {
+    if (!cameraSet || !Number.isInteger(reps) || reps < 1 || reps > 1000) return;
+    useLedger.getState().change((old) => {
+      const active = old.active;
+      if (active?.id !== cameraSet.workoutId) return old;
+      const row = active.exercises.find((item) => item.id === cameraSet.rowId);
+      const set = row?.sets.find((item) => item.id === cameraSet.setId);
+      if (!row || !set || set.done) return old;
+      const runningSet = active.runningSet?.id === set.id ? { ...active.runningSet, counted:true } : active.runningSet;
+      return { ...old, active:{ ...active, runningSet,
+        exercises:active.exercises.map((item) => item === row ? { ...row,
+          sets:row.sets.map((item) => item === set ? { ...set, reps:String(reps) } : item),
+        } : item),
+      } };
+    });
+    closeCamera();
+  }
   const [diaryDay,setDiaryDay] = useState<string>();
   const [diaryMeal,setDiaryMeal] = useState<string>();
   const [quick,setQuick] = useState(false);
@@ -68,11 +86,11 @@ export default function FitLedger() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (page === 'Home' || (page === 'Form' && Platform.OS !== 'web')) return false;
-      setPage(parent(page));
+      setPage(page === 'Form' && cameraSet ? 'Active' : parent(page));
       return true;
     });
     return () => subscription.remove();
-  }, [page, setPage]);
+  }, [page, setPage, cameraSet]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change',(state) => { if (state === 'active') void sync(); });
     const online = () => { void sync(); };
@@ -86,14 +104,15 @@ export default function FitLedger() {
   if ((!guest && !data.profile && page === 'Home' && !error) || page === 'Profile') return <ProfileForm initial={data.profile}
     onBack={guest || data.profile ? () => setPage('Settings') : undefined}
     onSave={(profile) => { change((old) => ({ ...old, profile })); setPage('Home'); }} />;
-  if (page === 'Form' && Platform.OS !== 'web') return <FormAnalysis onClose={closeCamera} />;
+  if (page === 'Form' && Platform.OS !== 'web') return <FormAnalysis onClose={closeCamera}
+    initialExercise={cameraSet?.exercise} onUseReps={cameraSet ? useCameraReps : undefined} />;
   const selectedTab = page === 'Weight' ? 'Progress' : page === 'Active' || page === 'Library' || page === 'History' ? 'Workout' : tabs.some(([tab]) => tab === page) ? page : 'Home';
   return <Screen key={page} refresh={sync} motion={page !== 'Home'}
     header={<Spread><View style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:6}}>
-      {!tabs.some(([tab]) => tab === page) && <IconButton label="Go back" icon="arrow-back" onPress={() => setPage(parent(page))} />}
+      {!tabs.some(([tab]) => tab === page) && <IconButton label="Go back" icon="arrow-back" onPress={() => setPage(page === 'Form' && cameraSet ? 'Active' : parent(page))} />}
       {viewportWidth >= (tabs.some(([tab]) => tab === page) ? 350 : 420) &&
-        <View style={{ backgroundColor: c.primary, borderTopRightRadius: 14, borderBottomLeftRadius: 14, width: 36, height: 36,
-          justifyContent: 'center', alignItems: 'center' }}><Icon name="flash" color={c.ink} size={21} /></View>}
+        <Image source={require('../assets/fitledger-stride.png')} accessible={false}
+          style={{ width:36,height:36,borderRadius:10 }} />}
       <Text accessibilityLabel="FitLedger" numberOfLines={1} style={{ flexShrink:1, color: c.text,
         fontFamily: fontReady ? 'FitDisplay' : undefined, fontSize: viewportWidth < 365 ? 23 : 28,
         fontWeight: fontReady ? undefined : '800' }}>FitLedger</Text>
@@ -113,11 +132,14 @@ export default function FitLedger() {
     <Notice text={storageError || error} />
     {!!error && !guest && <Row><Button label="Retry sync" kind="secondary" onPress={() => void sync()} /><Button label="Account settings" kind="secondary" onPress={() => setPage('Settings')} /></Row>}
     {page === 'Home' && <Dashboard navigate={setPage} guest={guest} />}
-    {page === 'Workout' && <><Workouts navigate={setPage} /><Row><Button label="Quick workout log" kind="secondary" icon="mic-outline" onPress={() => setQuick(true)} /><Button label="Form camera" kind="secondary" icon="videocam-outline" onPress={() => setPage('Form')} /></Row></>}
+    {page === 'Workout' && <><Workouts navigate={setPage} /><Row><Button label="Quick workout log" kind="secondary" icon="mic-outline" onPress={() => setQuick(true)} /><Button label="Form camera" kind="secondary" icon="videocam-outline" onPress={() => { setCameraSet(null);setPage('Form'); }} /></Row></>}
     {page === 'Coach' && <Coach onSettings={() => setPage('Settings')} />}
-    {page === 'Form' && <FormAnalysis onUnsavedChange={onCameraDraft} />}
+    {page === 'Form' && <FormAnalysis onUnsavedChange={onCameraDraft}
+      initialExercise={cameraSet?.exercise} onUseReps={cameraSet ? useCameraReps : undefined} />}
     {quick && <QuickWorkout onClose={() => setQuick(false)} onActive={() => { setQuick(false);setPage('Active'); }} />}
-    {page === 'Active' && <WorkoutEditor onClose={() => setPage('Workout')} />}
+    {page === 'Active' && <WorkoutEditor onClose={() => { setCameraSet(null);setPage('Workout'); }}
+      focusedRow={data.active?.id === cameraSet?.workoutId ? cameraSet?.rowId : undefined}
+      onFormCamera={(target) => { setCameraSet(target);setPage('Form'); }} />}
     {page === 'History' && <History />}
     {page === 'Library' && <Library />}
     {page === 'Track' && <Outdoor onManual={() => setPage('Cardio')} onDaily={() => setPage('Daily')} />}

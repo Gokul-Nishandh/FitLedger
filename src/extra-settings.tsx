@@ -3,7 +3,7 @@ import { Switch, View } from 'react-native';
 import { healthKinds, reminderKinds, type Coaching, type HealthKind, type Reminder, type ReminderKind } from './coaching-data';
 import { mergeHealth } from './fitness-insights';
 import { healthSource, readHealth } from './health-service';
-import { remindersSupported, scheduleReminders, cancelReminders } from './reminders';
+import { remindersSupported, scheduleReminders, cancelReminders, sendTestReminder } from './reminders';
 import { message, useLedger } from './store';
 import { Button, Choices, Copy, Disclosure, Dropdown, Field, Heading, Notice, Panel, Row, Spread, useColors } from './ui';
 
@@ -19,11 +19,13 @@ export function ExtraSettings() {
   const [notice,setNotice] = useState('');
   const [failure,setFailure] = useState('');
   const [importing,setImporting] = useState(false);
+  const [reminderBusy,setReminderBusy] = useState(false);
   const [selection,setSelection] = useState<HealthKind[]>(prefs.healthPermissions);
   const [kind,setKind] = useState<ReminderKind>('Workout');
-  const [time,setTime] = useState('09:00');
-  const [frequency,setFrequency] = useState<Reminder['frequency']>('Daily');
-  const [weekday,setWeekday] = useState('Monday');
+  const savedWorkout = prefs.reminders.find((item) => item.kind === 'Workout');
+  const [time,setTime] = useState(() => savedWorkout ? clock(savedWorkout.hour,savedWorkout.minute) : '09:00');
+  const [frequency,setFrequency] = useState<Reminder['frequency']>(() => savedWorkout?.frequency ?? 'Daily');
+  const [weekday,setWeekday] = useState(() => days[(savedWorkout?.weekday ?? 2)-1]);
   const [quietStart,setQuietStart] = useState(prefs.quietHours ? String(prefs.quietHours.start) : '');
   const [quietEnd,setQuietEnd] = useState(prefs.quietHours ? String(prefs.quietHours.end) : '');
   const [low,setLow] = useState(String(prefs.targetRange.low));
@@ -39,6 +41,7 @@ export function ExtraSettings() {
     setFrequency(existing?.frequency ?? (next === 'Weekly report' ? 'Weekly' : 'Daily'));setWeekday(days[(existing?.weekday ?? 2)-1]);
   }
   async function configure(reset = false) {
+    if (reminderBusy) return;
     setNotice('');setFailure('');
     const parsed = parseTime(time);
     const readQuiet = (value:string) => /^\d{1,2}$/.test(value) && Number(value) < 24 ? Number(value) : null;
@@ -49,11 +52,25 @@ export function ExtraSettings() {
     const options = {...prefs,quietHours:!reset && from !== null && to !== null ? {start:from,end:to} : prefs.quietHours,
       reminders:reset ? others : [...others,{kind,hour:parsed?.[0] ?? 9,minute:parsed?.[1] ?? 0,frequency,weekday:days.indexOf(weekday)+1}]};
     if (!reset && !quietStart && !quietEnd) options.quietHours = null;
+    setReminderBusy(true);
+    const scope = useLedger.getState().scope;
     try {
       if (!options.reminders.length) await cancelReminders();
-      else if (!await scheduleReminders(options,!reset)) { setFailure('Allow notifications in device settings to enable reminders.'); return; }
-      update(() => options);setNotice(reset ? 'Reminder removed.' : 'Reminder saved.');
+      else if (!await scheduleReminders(options,!reset) && !reset) { setFailure('Allow notifications in device settings to enable reminders.'); return; }
+      if (useLedger.getState().scope !== scope) return;
+      update((old) => ({ ...old, reminders:options.reminders, quietHours:options.quietHours }));
+      setNotice(reset ? 'Reminder removed.' : 'Reminder saved for this device.');
     } catch (error) { setFailure(message(error)); }
+    finally { setReminderBusy(false); }
+  }
+  async function testReminder() {
+    if (reminderBusy) return;
+    setReminderBusy(true);setNotice('');setFailure('');
+    try {
+      if (await sendTestReminder()) setNotice('Test sent. Check your notification tray.');
+      else setFailure('Allow notifications in device settings, then send another test.');
+    } catch (error) { setFailure(message(error)); }
+    finally { setReminderBusy(false); }
   }
   async function importHealth() {
     if (!source || !selection.length || importing) return;
@@ -101,7 +118,7 @@ export function ExtraSettings() {
         setSelection([]);update((old) => ({...old,healthPermissions:[]}));setNotice('Disconnected. Manage system permissions in your health app.');
       }} />}</Row>
     </> : <Copy>FitLedger reads Health Connect on Android and Apple Health on iOS. The browser can display previously synced records.</Copy>)}
-    <Disclosure label="Reminders" expanded={section === 'reminders'} onPress={() => toggle('reminders')} />
+    <Disclosure label="Reminders" detail={prefs.reminders.length ? prefs.reminders.length + ' enabled' : undefined} expanded={section === 'reminders'} onPress={() => toggle('reminders')} />
     {section === 'reminders' && (remindersSupported() ? <>
       <Copy>Reminders use the device’s local time. A reminder during quiet hours moves to the end of those hours.</Copy>
       <Dropdown label="Reminder category" items={reminderKinds} value={kind} onChange={chooseReminder} />
@@ -110,8 +127,9 @@ export function ExtraSettings() {
         {frequency === 'Weekly' && <Dropdown label="Day of week" items={days} value={weekday} onChange={setWeekday} />}</>}
       <Row><Field label="Quiet hours start (0–23)" value={quietStart} maxLength={2} keyboardType="number-pad" onChangeText={setQuietStart} />
         <Field label="Quiet hours end (0–23)" value={quietEnd} maxLength={2} keyboardType="number-pad" onChangeText={setQuietEnd} /></Row>
-      <Row><Button label="Enable reminder" onPress={() => void configure()} />
-        {prefs.reminders.some((item) => item.kind === kind) && <Button label="Disable this reminder" kind="secondary" onPress={() => void configure(true)} />}</Row>
+      <Row><Button label={prefs.reminders.some((item) => item.kind === kind) ? 'Save reminder' : 'Enable reminder'} disabled={reminderBusy} onPress={() => void configure()} />
+        {prefs.reminders.some((item) => item.kind === kind) && <Button label="Disable this reminder" kind="secondary" disabled={reminderBusy} onPress={() => void configure(true)} />}</Row>
+      <Row><Button label="Send test notification" icon="notifications-outline" kind="secondary" disabled={reminderBusy} onPress={() => void testReminder()} /></Row>
       {prefs.reminders.length > 0 && <Copy>Enabled: {prefs.reminders.map((item) => item.kind).join(', ')}</Copy>}
     </> : <Copy>Local notifications are available in the installed Android and iOS apps.</Copy>)}
     <Disclosure label="Cloud sync" detail={conflict ? 'Needs your review' : syncing ? 'Syncing…' : storageError ? 'Device storage error' : dirty ? 'Changes pending' : error ? 'Connection unavailable' : 'No pending changes'} expanded={section === 'sync'} onPress={() => toggle('sync')} />

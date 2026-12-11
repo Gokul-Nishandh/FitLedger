@@ -4,6 +4,9 @@ type AndroidBridge = {
   token: string;
   owner: string;
   theme: 'dark'|'light';
+  localAssets?: boolean;
+  exercise?: string;
+  canApplyReps?: boolean;
 };
 declare global {
   interface Window {

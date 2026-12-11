@@ -26,14 +26,28 @@ async function clear() {
     .map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)));
 }
 export function cancelReminders() { return enqueue(clear); }
+async function allowReminders(prompt:boolean) {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(channel,{name:'FitLedger reminders',importance:Notifications.AndroidImportance.DEFAULT});
+  }
+  const permission = await Notifications.getPermissionsAsync();
+  return permission.granted || (prompt && (await Notifications.requestPermissionsAsync()).granted);
+}
+export function sendTestReminder() {
+  return enqueue(async () => {
+    if (!await allowReminders(true)) return false;
+    await Notifications.scheduleNotificationAsync({
+      content:{title:'FitLedger notifications',body:'Workout and wellness reminders can reach this device.'},
+      trigger:{channelId:channel},
+    });
+    return true;
+  });
+}
 export function scheduleReminders(settings: Coaching, prompt = false) {
   const scope = useLedger.getState().scope;
   return enqueue(async () => {
     if (!scope || useLedger.getState().scope !== scope) return false;
-    if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(channel,{name:'FitLedger reminders',importance:Notifications.AndroidImportance.DEFAULT});
-    const current = await Notifications.getPermissionsAsync();
-    const allowed = current.granted || (prompt && (await Notifications.requestPermissionsAsync()).granted);
-    if (!allowed || useLedger.getState().scope !== scope) return false;
+    if (!await allowReminders(prompt) || useLedger.getState().scope !== scope) return false;
     await clear();
     const daily = Notifications.SchedulableTriggerInputTypes.DAILY;
     const weekly = Notifications.SchedulableTriggerInputTypes.WEEKLY;
@@ -49,9 +63,10 @@ export function scheduleReminders(settings: Coaching, prompt = false) {
   });
 }
 export function notifyPersonalRecord(settings: Coaching) {
+  const scope = useLedger.getState().scope;
   return enqueue(async () => {
-    if (!settings.reminders.some((item) => item.kind === 'Personal record') || quiet(settings,new Date().getHours()) ||
-      !(await Notifications.getPermissionsAsync()).granted) return;
-    await Notifications.scheduleNotificationAsync({content:{title:'FitLedger',body:titles['Personal record'],data:{group:marker}},trigger:null});
+    if (!scope || !settings.reminders.some((item) => item.kind === 'Personal record') || quiet(settings,new Date().getHours()) ||
+      !await allowReminders(false) || useLedger.getState().scope !== scope) return;
+    await Notifications.scheduleNotificationAsync({content:{title:'FitLedger',body:titles['Personal record']},trigger:{channelId:channel}});
   });
 }

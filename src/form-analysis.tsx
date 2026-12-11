@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import { View } from 'react-native';
-import { emptyForm, formExercises, formFrame, jointAngle, type FormExercise, type FormState } from './pose-model';
+import { emptyForm, formExercises, formFrame, formFeedback, jointAngle, pushupAlignment, type FormExercise, type FormState } from './pose-model';
 import { maxClipSeconds, type ExerciseClip } from './exercise-clips-local';
 import { keepClip, listClips, removeClip } from './exercise-clip-storage';
 import { exportClip, nativeMessage } from './exercise-clip-export';
@@ -32,19 +32,24 @@ function clipInfo(clip:ExerciseClip) {
   return clip.reps + (clip.reps === 1 ? ' estimated rep' : ' estimated reps')+' · '+format(clip.seconds);
 }
 
-export default function FormAnalysis({standalone = false,onUnsavedChange}: {standalone?:boolean;onClose?:()=>void;onUnsavedChange?:(value:boolean)=>void}) {
+export default function FormAnalysis({standalone = false,onUnsavedChange,initialExercise,onUseReps}: {
+  standalone?:boolean;onClose?:()=>void;onUnsavedChange?:(value:boolean)=>void;initialExercise?:FormExercise;onUseReps?:(reps:number)=>void;
+}) {
   const color = useColors();
   const reducedMotion = useReducedMotion();
   const ledgerScope = useLedger((state) => state.scope);
   const [embeddedScope,setEmbeddedScope] = useState<string | null>(null);
+  const [embeddedExercise,setEmbeddedExercise] = useState<FormExercise>();
   const owner = standalone ? embeddedScope : ledgerScope;
   const video = useRef<HTMLVideoElement>(null);
   const releaseCamera = useRef<(() => void) | null>(null);
   const detector = useRef<FormState>(emptyForm);
-  const [exercise,setExercise] = useState<FormExercise>('Squat');
+  const [exercise,setExercise] = useState<FormExercise>(initialExercise ?? 'Squat');
   const [facing,setFacing] = useState<'Front camera'|'Rear camera'>('Front camera');
   const [mode,setMode] = useState<'idle'|'starting'|'active'>('idle');
   const [reading,setReading] = useState<FormState>(emptyForm);
+  const [alignment,setAlignment] = useState<number|null>(null);
+  const [modelState,setModelState] = useState<'loading'|'ready'|'unavailable'>('loading');
   const [error,setError] = useState('');
   const [libraryError,setLibraryError] = useState('');
   const [notice,setNotice] = useState('');
@@ -65,6 +70,9 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
       const host = window.FitLedgerCamera;
       if (!host || !window.ReactNativeWebView) return;
       setEmbeddedScope(host.owner);
+      const requested = formExercises.find((item) => item === host.exercise);
+      setEmbeddedExercise(requested);
+      if (requested) setExercise(requested);
       useLedger.setState({theme:host.theme === 'dark' ? 'Dark' : 'Light'});
       nativeMessage('ready');
     };
@@ -107,13 +115,14 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
   function resetCount() {
     detector.current = emptyForm;
     setReading(emptyForm);
+    setAlignment(null);
   }
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('Camera access needs a secure connection and a supported camera.');
       return;
     }
-    setError(''); setNotice(''); resetCount(); setMode('starting');
+    setError(''); setNotice(''); resetCount(); setMode('starting'); setModelState('loading');
     let closed = false, stream: MediaStream | undefined, pose: PoseLandmarker | undefined, frame = 0;
     let processed = 0, rendered = 0;
     const release = () => {
@@ -126,15 +135,6 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
     };
     releaseCamera.current = release;
     try {
-      const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
-      const files = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm');
-      if (closed) return;
-      const model = await PoseLandmarker.createFromOptions(files,{
-        baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
-        runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:0.6,minPosePresenceConfidence:0.6,minTrackingConfidence:0.6,
-      });
-      if (closed) { model.close(); return; }
-      pose = model;
       const camera = await navigator.mediaDevices.getUserMedia({video:{
         width:{ideal:640},height:{ideal:480},facingMode:{ideal:facing === 'Rear camera' ? 'environment' : 'user'},
       },audio:false});
@@ -147,33 +147,55 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
         if (!closed) { cameraPause.current();setError('The camera disconnected. Reconnect it and try again.'); }
       },{once:true}));
       setMode('active');
+    } catch (reason) {
+      if (!closed) {
+        release();
+        setMode('idle');
+        setError(reason instanceof Error && reason.name === 'NotAllowedError' ?
+          'Camera access was denied. Allow it in device or browser settings.' : 'The camera could not start. Check whether another app is using it.');
+      }
+      return;
+    }
+    const local = standalone && window.FitLedgerCamera?.localAssets;
+    try {
+      const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
+      const files = await FilesetResolver.forVisionTasks(local ? '/pose-assets' : 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm');
+      if (closed) return;
+      const model = await PoseLandmarker.createFromOptions(files,{
+        baseOptions:{modelAssetPath:local ? '/pose-assets/pose_landmarker_lite.task' :
+          'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
+        runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:0.6,minPosePresenceConfidence:0.6,minTrackingConfidence:0.6,
+      });
+      if (closed) { model.close(); return; }
+      pose = model;
+      setModelState('ready');
       const loop = (timestamp:number) => {
         const element = video.current;
         if (closed || !element || !pose) return;
         if (timestamp-processed >= 80 && element.readyState >= 2) {
           processed = timestamp;
           try {
+            const render = timestamp-rendered >= 170;
             pose.detectForVideo(element,timestamp,(result) => {
-              const angle = jointAngle(result.landmarks[0] ?? [],exercise,element.videoWidth/Math.max(1,element.videoHeight));
+              const points = result.landmarks[0] ?? [];
+              const ratio = element.videoWidth/Math.max(1,element.videoHeight);
+              const angle = jointAngle(points,exercise,ratio);
               detector.current = formFrame(detector.current,angle,timestamp,exercise);
+              if (render && exercise === 'Push-up') setAlignment(pushupAlignment(points,ratio));
             });
-            if (timestamp-rendered >= 170) { rendered = timestamp; setReading(detector.current); }
+            if (render) { rendered = timestamp; setReading(detector.current); }
           } catch {
-            cameraPause.current();
-            setError('Pose tracking stopped. Review any recorded clip, then restart the camera.');
+            pose.close();
+            pose = undefined;
+            setModelState('unavailable');
             return;
           }
         }
         frame = requestAnimationFrame(loop);
       };
       frame = requestAnimationFrame(loop);
-    } catch (reason) {
-      if (!closed) {
-        release();
-        setMode('idle');
-        setError(reason instanceof Error && reason.name === 'NotAllowedError' ?
-          'Camera access was denied. Allow it in device or browser settings.' : 'The camera or pose model could not start. Check your camera and connection.');
-      }
+    } catch {
+      if (!closed) setModelState('unavailable');
     }
   }
   async function save() {
@@ -196,11 +218,13 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
   }
   const exportLabel = standalone ? 'Share video' : 'Download video';
   const last = reading.reps.at(-1);
+  const apply = onUseReps ?? (embeddedExercise && window.FitLedgerCamera?.canApplyReps
+    ? (reps:number) => nativeMessage('apply-reps',{reps,exercise}) : undefined);
   return <>
     {!standalone && <Title>Form camera</Title>}
-    <Copy>Count reps live or make a silent video of your set. Recordings stay on this device. The pose model downloads when you start.</Copy>
+    <Copy>Get live form cues, count reps, and record a silent video. Saved clips stay on this device.</Copy>
     <Panel>
-      {mode === 'idle' ? <><Choices items={formExercises} value={exercise} onChange={(value) => {resetCount(); setExercise(value);}} />
+      {mode === 'idle' ? <>{!initialExercise && !embeddedExercise && <Choices items={formExercises} value={exercise} onChange={(value) => {resetCount(); setExercise(value);}} />}
         <Choices items={['Front camera','Rear camera'] as const} value={facing} onChange={setFacing} /></> : null}
       <Spread><Heading>{exercise}</Heading>{recording === 'recording' && <Copy strong>Recording {format(time)} / {format(maxClipSeconds)}</Copy>}</Spread>
       <Copy>{cues[exercise]}</Copy>
@@ -209,10 +233,11 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
           display:'block',width:'100%',height:'auto',aspectRatio:'4/3',objectFit:'contain',maxHeight:420,
         }} />
       </View>}
-      {mode === 'starting' && <Copy>Loading the on-device pose model…</Copy>}
-      {mode === 'active' && <Spread><View><Value>{reading.reps.length}</Value><Copy>Estimated reps</Copy></View>
-        <View style={{flex:1,paddingLeft:16}}><Copy>{reading.angle === null ? 'Move back until the working joint is clear.' :
-          reading.phase === 'calibrate' ? 'Return to your starting position.' : 'Tracking movement · '+Math.round(reading.angle)+'°'}</Copy>
+      {mode === 'starting' && <Copy>Opening camera…</Copy>}
+      {mode === 'active' && modelState === 'loading' && <Copy>Starting form guidance… You can record while it loads.</Copy>}
+      {mode === 'active' && modelState === 'unavailable' && <Copy>Form guidance is unavailable. Video recording is available. Restart the camera to retry rep counting.</Copy>}
+      {mode === 'active' && modelState === 'ready' && <Spread><View><Value>{reading.reps.length}</Value><Copy>Estimated reps</Copy></View>
+        <View style={{flex:1,paddingLeft:16}}><Copy strong>{formFeedback(reading,exercise,alignment)}</Copy>
         {last && <Copy>Last rep {last.seconds.toFixed(1)} s · {Math.round(last.range)}° range</Copy>}</View>
       </Spread>}
       <Row>{mode === 'idle' ? <Button label="Start form camera" icon="videocam-outline" onPress={() => void start()} /> :
@@ -226,6 +251,8 @@ export default function FormAnalysis({standalone = false,onUnsavedChange}: {stan
             record(video.current,owner,exercise,() => detector.current.reps.length);
           }} />)}
       </Row>
+      {!!apply && reading.reps.length > 0 && !unsaved && <Button label={'Use ' + reading.reps.length + (reading.reps.length === 1 ? ' rep for this set' : ' reps for this set')}
+        icon="checkmark" onPress={() => apply(reading.reps.length)} />}
       {unsaved && <Copy>Save the clip before leaving this screen.</Copy>}
       {!!notice && <View accessibilityLiveRegion="polite"><Copy strong>{notice}</Copy></View>}
       <Notice text={error} />

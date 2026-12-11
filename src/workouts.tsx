@@ -12,6 +12,7 @@ import { requestRestAlerts, setRestAlert } from './rest-alert';
 import { MetricsChart } from './metrics-chart';
 import { TrainingFigures, trainingTotals, WorkoutReveal } from './training-overview';
 import { clockText } from './tracking-math';
+import type { FormExercise } from './pose-model';
 import { Button, Choices, Columns, Copy, Disclosure, Dropdown, Field, Heading, IconButton, Label, Meter, Notice, Panel, Row, Sheet, Spread, Title, Trend, Value, useColors } from './ui';
 
 export const id = uuid;
@@ -31,6 +32,14 @@ export function startWorkout(template?: Template, fromHistory?: Workout) {
 function blankSet(): SetEntry {
   return { id: id(), weight: '', reps: '', seconds: '', effort: '', effortScale: 'RPE', kind: 'Working', done: false };
 }
+const guidedSquats = new Set(['Air Squat', 'Back Squat', 'Front Squat', 'Goblet Squat', 'Box Squat', 'Zercher Squat']);
+function cameraExercise(exercise: Exercise | undefined): FormExercise | undefined {
+  if (!exercise) return undefined;
+  if (guidedSquats.has(exercise.name)) return 'Squat';
+  if (exercise.name === 'Push-up' || exercise.name === 'Diamond Push-up') return 'Push-up';
+  if (exercise.muscle === 'Biceps' && exercise.name.endsWith('Curl')) return 'Bicep curl';
+}
+export type CameraSetTarget = { workoutId: string; rowId: string; setId: string; exercise: FormExercise };
 function previous(data: Ledger, exerciseId: string) {
   return [...data.workouts].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
     .flatMap((workout) => workout.exercises).find((row) => row.exerciseId === exerciseId && row.sets.some((set) => set.done));
@@ -167,7 +176,9 @@ export function Workouts({ navigate }: { navigate: (page: 'Active' | 'Library' |
   </>;
 }
 
-export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose: () => void }) {
+export function WorkoutEditor({ history, onClose, onFormCamera, focusedRow }: {
+  history?: Workout; onClose: () => void; onFormCamera?: (target: CameraSetTarget) => void; focusedRow?: string;
+}) {
   const { data, change } = useLedger();
   const [edited, setEdited] = useState(history);
   const workout = history ? edited : data.active;
@@ -178,7 +189,7 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
   const [rest, setRest] = useState(String(workout?.restSeconds ?? 90));
   const [error, setError] = useState('');
   const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({});
-  const [opened, setOpened] = useState<string | null>(() =>
+  const [opened, setOpened] = useState<string | null>(() => focusedRow ??
     workout?.exercises.find((row) => row.sets.some((set) => set.id === workout.runningSet?.id))?.id ??
     workout?.exercises.find((row) => row.sets.some((set) => !set.done))?.id ?? workout?.exercises[0]?.id ?? null);
   const [setIssue, setSetIssue] = useState<{ id: string; text: string } | null>(null);
@@ -256,7 +267,11 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
           void requestRestAlerts().then((allowed) => {
             if (!allowed) { setError('Enable FitLedger notifications in system settings to receive rest alerts.'); return; }
             const current = useLedger.getState().data.active;
-            if (current?.id === workout.id) update({ ...current, restAlerts: true });
+            if (current?.id === workout.id) {
+              update({ ...current, restAlerts: true });
+              const remaining = Math.ceil(((current.restUntil ?? 0) - Date.now()) / 1000);
+              if (remaining > 0) return setRestAlert(remaining);
+            }
           }).catch((error) => setError(message(error)));
         }} />}
       </WorkoutReveal>}</>}
@@ -266,9 +281,11 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
     <Notice text={error} />
     {workout.exercises.map((row, index) => {
       const exercise = library.find((item) => item.id === row.exerciseId);
+      const guided = cameraExercise(exercise);
       const prior = previous(data, row.exerciseId)?.sets.filter((set) => set.done);
       const name = exercise?.name ?? 'Exercise';
       const done = row.sets.filter((set) => set.done).length;
+      const nextSet = row.sets.find((set) => !set.done)?.id;
       return <View key={row.id}>
         <Disclosure label={name} detail={done + ' of ' + row.sets.length + ' sets complete'} expanded={opened === row.id}
           onPress={() => { setOpened(opened === row.id ? null : row.id); setError(''); }} />
@@ -312,6 +329,13 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
           const timed = exercise?.measure === 'Time';
           const runningSet = workout.runningSet?.id === set.id ? workout.runningSet : undefined;
           const setSeconds = runningSet ? Math.max(0, elapsedSeconds - runningSet.workoutSecond) : set.measuredSeconds;
+          const enteredWeight = weightDrafts[set.id] ?? (set.weight === '' ? '' : String(Number(fromKg(Number(set.weight), profile).toFixed(2))));
+          const preferredStep = weightUnit(profile) === 'lb' ? 5 : 2.5;
+          const adjustReps = () => {
+            const value = runningSet && !runningSet.counted ? 0 : Number(set.reps);
+            const count = Number.isInteger(value) ? Math.max(0, value) : 0;
+            amend({ reps: String(Math.min(count + 1, 1000)) }, runningSet ? { runningSet: { ...runningSet, counted:true } } : undefined);
+          };
           return <View key={set.id} style={{ borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 8, gap: 9 }}>
             <Spread><View style={{ gap: 3 }}><Copy strong>Set {setIndex + 1}{setSeconds === undefined ? '' : ' · ' + clockText(setSeconds)}</Copy>
               <Label>{set.kind}{set.done ? ' · Logged' : ''}</Label></View>
@@ -319,17 +343,30 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
             {set.done && !timed && !!set.measuredSeconds && Number(set.reps) > 0 &&
               <Copy>{decimal(set.measuredSeconds / Number(set.reps))} s per rep on average</Copy>}
             {!!last && !history && <Copy>Previous: {timed ? last.seconds + 's' : decimal(fromKg(Number(last.weight), profile)) + ' ' + weightUnit(profile) + ' × ' + last.reps}</Copy>}
-            <Row>
-              {!timed && <Field label={'Load (' + weightUnit(profile) + ')'} accessibilityHint={name + ", set " + (setIndex + 1)} keyboardType="decimal-pad" value={weightDrafts[set.id] ?? (set.weight === '' ? '' : String(Number(fromKg(Number(set.weight), profile).toFixed(2))))} maxLength={8}
+            {set.done && !history ? <Copy strong>{timed ? set.seconds + ' seconds' :
+              (Number(set.weight) > 0 ? decimal(fromKg(Number(set.weight), profile)) + ' ' + weightUnit(profile) : 'Bodyweight') + ' × ' + set.reps + ' reps'}</Copy> : <Row>
+              {!timed && <Field label={'Load (' + weightUnit(profile) + ')'} accessibilityHint={name + ", set " + (setIndex + 1)} keyboardType="decimal-pad" value={enteredWeight} placeholder="0" selectTextOnFocus maxLength={8}
                 editable={!set.done} onChangeText={(value) => {
                   const normalized = value.replace(',', '.');
                   if (!/^\d*\.?\d*$/.test(normalized)) return;
                   setWeightDrafts((old) => ({ ...old, [set.id]: value }));
                   amend({ weight: /\d/.test(normalized) ? String(toKg(Number(normalized), profile)) : '' });
                 }} />}
-              <Field label={timed ? 'Seconds' : 'Reps'} accessibilityHint={name + ', set ' + (setIndex + 1)} keyboardType="number-pad" value={timed ? runningSet ? String(setSeconds ?? 0) : set.seconds : set.reps} maxLength={5} editable={!set.done && !(timed && runningSet)}
-                onChangeText={(value) => amend(timed ? { seconds: value } : { reps: value }, !timed && runningSet ? { runningSet: { ...runningSet, counted: true } } : undefined)} />
-            </Row>
+              <Field label={timed ? 'Seconds' : 'Reps'} accessibilityHint={name + ', set ' + (setIndex + 1)} keyboardType="number-pad" value={timed ? runningSet ? String(setSeconds ?? 0) : set.seconds : set.reps} placeholder="0" selectTextOnFocus maxLength={5} editable={!set.done && !(timed && runningSet)}
+                onChangeText={(value) => { if (/^\d*$/.test(value)) amend(timed ? { seconds: value } : { reps: value }, !timed && runningSet ? { runningSet: { ...runningSet, counted: true } } : undefined); }} />
+            </Row>}
+            {!history && !timed && !set.done && (nextSet === set.id || !!runningSet) && <Row>
+              <Button label={'+ ' + preferredStep + ' ' + weightUnit(profile)} kind="secondary" onPress={() => {
+                const value = Math.max(0, Number(enteredWeight.replace(',', '.')) || 0) + preferredStep;
+                const weight = toKg(value, profile);
+                if (weight > 1500) return;
+                setWeightDrafts((old) => ({ ...old, [set.id]:String(value) }));
+                amend({ weight:String(weight) });
+              }} />
+              <Button label="+1 rep" kind="secondary" disabled={!!workout.pausedAt} onPress={adjustReps} />
+              {guided && onFormCamera && (!workout.runningSet || !!runningSet) && <Button label="Count with camera" icon="videocam-outline"
+                kind="secondary" onPress={() => onFormCamera({ workoutId:workout.id,rowId:row.id,setId:set.id,exercise:guided })} />}
+            </Row>}
             {setOptions === set.id && <WorkoutReveal>
               <Dropdown label="Set type" items={setKinds} value={set.kind} onChange={(kind) => amend({ kind })} />
               <Row><Field label={set.effortScale} keyboardType="decimal-pad" maxLength={4} value={set.effort} editable={!set.done} onChangeText={(effort) => amend({ effort })} />
@@ -346,10 +383,6 @@ export function WorkoutEditor({ history, onClose }: { history?: Workout; onClose
             </WorkoutReveal>}
             <Row>{!history && !set.done && <>
               {runningSet ? <>
-                {!timed && <Button label="+1 rep" icon="add" kind="secondary" disabled={!!workout.pausedAt} onPress={() => {
-                  const count = runningSet.counted && Number.isInteger(Number(set.reps)) ? Math.max(0, Number(set.reps)) : 0;
-                  amend({ reps: String(Math.min(count + 1, 1000)) }, { runningSet: { ...runningSet, counted: true } });
-                }} />}
                 <Button label="Cancel set timer" kind="secondary" onPress={() => update({ ...workout, runningSet: undefined })} />
               </> : <Button label="Start set timer" icon="stopwatch-outline" kind="secondary" disabled={!!workout.runningSet || !!workout.pausedAt} onPress={() => {
                 const now = Date.now(); setClock(now);
