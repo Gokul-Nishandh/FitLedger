@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/Gokul-Nishandh/FitLedger/5e764355681326f517e7312bc47fc54a615f0904/assets/fitledger-stride.png" alt="FitLedger yellow Stride icon" width="84" height="84">
+<img src="assets/fitledger-stride.png" alt="FitLedger yellow Stride icon" width="84" height="84">
 
 # FitLedger
 
@@ -67,7 +67,7 @@ npx expo run:ios
 
 ## Backend, checks, and deployment
 
-Copy `.env.example` to `.env` and set the public Supabase URL and publishable key. Store provider keys and service-role credentials in the server environment. The setup guide covers migrations, email verification, and native and web OAuth redirects. [Supabase setup](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/SUPABASE_SETUP.md) · [Google OAuth](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/GOOGLE_OAUTH_SETUP.md) · [AI setup](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/AI_SETUP.md)
+Copy `.env.example` to `.env` and set the public Supabase URL and publishable key. Store provider keys and service-role credentials in the server environment. The setup guide covers migrations, email verification, and native and web OAuth redirects. [Supabase setup](SUPABASE_SETUP.md) · [Google OAuth](GOOGLE_OAUTH_SETUP.md) · [AI setup](AI_SETUP.md)
 
 ```bash
 npm run typecheck
@@ -76,14 +76,14 @@ npm test
 npm run build:web
 ```
 
-Vercel builds the web app from `dist`. For a local Android release, generate the Android project with `npx expo prebuild --platform android`, run Gradle’s `:app:assembleRelease` task with the Android SDK configured, and sign the APK with your release key. The release build bundles the camera assets automatically. [Deployment guide](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/DEPLOYMENT.md) · [Testing guide](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/TESTING.md)
+Vercel builds the web app from `dist`. For a local Android release, generate the Android project with `npx expo prebuild --platform android`, run Gradle’s `:app:assembleRelease` task with the Android SDK configured, and sign the APK with your release key. The release build bundles the camera assets automatically. [Deployment guide](DEPLOYMENT.md) · [Testing guide](TESTING.md)
 
 | More about FitLedger | Docs |
 | --- | --- |
-| **Code and data** | [Architecture](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/ARCHITECTURE.md) · [Database schema](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/DATABASE_SCHEMA.md) · [Auth setup](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/AUTH_SETUP.md) |
-| **Privacy and security** | [Privacy](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/PRIVACY.md) · [Security](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/SECURITY.md) |
-| **Release notes** | [Phase 1](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/PHASE_1_REPORT.md) · [Phase 2](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/PHASE_2_REPORT.md) · [Phase 3](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/PHASE_3_REPORT.md) |
-| **Exercise and nutrition development** | [Design](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/DESIGN.md) · [ML research](https://github.com/Gokul-Nishandh/FitLedger/blob/feature/phase-3/ML_PIPELINE.md) |
+| **Code and data** | [Architecture](ARCHITECTURE.md) · [Database schema](DATABASE_SCHEMA.md) · [Auth setup](AUTH_SETUP.md) |
+| **Privacy and security** | [Privacy](PRIVACY.md) · [Security](SECURITY.md) |
+| **Release notes** | [Phase 1](PHASE_1_REPORT.md) · [Phase 2](PHASE_2_REPORT.md) · [Phase 3](PHASE_3_REPORT.md) |
+| **Exercise and nutrition development** | [Design](DESIGN.md) · [ML research](ML_PIPELINE.md) |
 
 ## Feature requests
 
